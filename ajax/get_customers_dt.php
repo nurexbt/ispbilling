@@ -214,10 +214,11 @@ while ($row = $result->fetch_assoc()) {
         $ledgerItem  = $canLedger  ? '<li><a href="javascript:void(0)" class="dropdown-item d-flex align-items-center gap-2 view-ledger" data-id="' . $row['id'] . '"><i class="bi bi-wallet2 text-primary" style="width:18px;font-size:14px;text-align:center;"></i><span>Customer Ledger</span></a></li>' : '';
         $editItem    = $canEdit    ? '<li><a href="javascript:void(0)" class="dropdown-item d-flex align-items-center gap-2 edit-customer" data-id="' . $row['id'] . '"><i class="bi bi-pencil-square text-success" style="width:18px;font-size:14px;text-align:center;"></i><span>Edit Customer</span></a></li>' : '';
         $ticketItem  = '<li><a href="javascript:void(0)" class="dropdown-item d-flex align-items-center gap-2 view-tickets" data-id="' . $row['id'] . '" data-name="' . htmlspecialchars($row['name']) . '" data-username="' . htmlspecialchars($row['username']) . '"><i class="bi bi-ticket-detailed text-warning" style="width:18px;font-size:14px;text-align:center;"></i><span>Ticket</span></a></li>';
+        $deleteItem  = $canDelete  ? '<li><hr class="dropdown-divider my-1"></li><li><a href="javascript:void(0)" class="dropdown-item d-flex align-items-center gap-2 text-danger delete-customer" data-id="' . $row['id'] . '" data-name="' . htmlspecialchars($row['name'], ENT_QUOTES) . '" data-username="' . htmlspecialchars($row['username'], ENT_QUOTES) . '"><i class="bi bi-trash-fill text-danger" style="width:18px;font-size:14px;text-align:center;"></i><span>Delete Customer</span></a></li>' : '';
         $col8 = '<div class="dropdown d-inline-block">'
               . '<button type="button" class="btn btn-sm customer-action-btn shadow-sm" data-bs-toggle="dropdown" data-bs-display="static" aria-expanded="false" title="Customer Actions"><i class="bi bi-three-dots-vertical"></i></button>'
               . '<ul class="dropdown-menu dropdown-menu-end customer-action-dropdown shadow-lg border-0">'
-              . $ledgerItem . $editItem . $ticketItem
+              . $ledgerItem . $editItem . $ticketItem . $deleteItem
               . '</ul></div>';
     }
 

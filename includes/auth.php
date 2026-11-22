@@ -34,6 +34,20 @@ function has_permission($permission_key) {
         return true;
     }
     
+    // Strict restriction: Only Owner / SysAdmin can delete customers
+    if ($permission_key === 'customer_delete') {
+        if (isset($_SESSION['permissions'])) {
+            $perms = $_SESSION['permissions'];
+            if (is_string($perms)) {
+                $perms = json_decode($perms, true);
+            }
+            if (!empty($perms['owner_full_access'])) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     global $is_manager, $is_owner;
     if (!empty($is_manager) && isset($_SESSION['role_name']) && strtolower($_SESSION['role_name']) === 'manager') {
         return true;
@@ -59,7 +73,7 @@ function has_permission($permission_key) {
         $billing_perms = [
             'billing_full_access',
             'dashboard_view',
-            'customer_view', 'customer_add', 'customer_edit', 'customer_delete', 'customer_ledger',
+            'customer_view', 'customer_add', 'customer_edit', 'customer_ledger',
             'amount_collect_view',
             'expense_view', 'expense_add', 'expense_edit', 'expense_delete',
             'support_ticket_view', 'support_ticket_add', 'support_ticket_update'
@@ -73,7 +87,7 @@ function has_permission($permission_key) {
         $transmission_perms = [
             'transmission_full_access',
             'dashboard_view',
-            'customer_view', 'customer_add', 'customer_edit', 'customer_delete', 'customer_ledger',
+            'customer_view', 'customer_add', 'customer_edit', 'customer_ledger',
             'amount_collect_view',
             'expense_view', 'expense_add', 'expense_edit', 'expense_delete',
             'support_ticket_view', 'support_ticket_add', 'support_ticket_update'
@@ -87,7 +101,7 @@ function has_permission($permission_key) {
         $txbill_perms = [
             'txbill_full_access',
             'dashboard_view',
-            'customer_view', 'customer_add', 'customer_edit', 'customer_delete', 'customer_ledger',
+            'customer_view', 'customer_add', 'customer_edit', 'customer_ledger',
             'amount_collect_view',
             'expense_view', 'expense_add', 'expense_edit', 'expense_delete',
             'support_ticket_view', 'support_ticket_add', 'support_ticket_update'
@@ -102,7 +116,7 @@ function has_permission($permission_key) {
         $noc_perms = [
             'noc_full_access',
             'dashboard_view',
-            'customer_view', 'customer_add', 'customer_edit', 'customer_delete', 'customer_ledger',
+            'customer_view', 'customer_add', 'customer_edit', 'customer_ledger',
             'amount_collect_view',
             'expense_view', 'expense_add', 'expense_edit', 'expense_delete',
             'support_ticket_view', 'support_ticket_add', 'support_ticket_update',

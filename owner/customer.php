@@ -7,6 +7,7 @@ $active_menu = 'customer';
 $page_title = 'Customers';
 $page_subtitle = 'Manage registered clients';
 include '../includes/header.php';
+$can_delete_customer = has_permission('customer_delete');
 
 
 include 'includes/sidebar.php';
@@ -265,6 +266,18 @@ $disabled_clients = intval($stats['disabled_customers'] ?? 0);
                                                 <span>Ticket</span>
                                             </a>
                                         </li>
+                                        <?php if ($can_delete_customer): ?>
+                                        <li><hr class="dropdown-divider my-1"></li>
+                                        <li>
+                                            <a href="javascript:void(0)" class="dropdown-item d-flex align-items-center gap-2 text-danger delete-customer" 
+                                               data-id="<?= $row['id'] ?>" 
+                                               data-name="<?= htmlspecialchars($row['name'], ENT_QUOTES) ?>" 
+                                               data-username="<?= htmlspecialchars($row['username'], ENT_QUOTES) ?>">
+                                                <i class="bi bi-trash-fill text-danger" style="width: 18px; font-size: 14px; text-align: center;"></i>
+                                                <span>Delete Customer</span>
+                                            </a>
+                                        </li>
+                                        <?php endif; ?>
                                     </ul>
                                 </div>
                             </td>
@@ -447,6 +460,10 @@ $disabled_clients = intval($stats['disabled_customers'] ?? 0);
 .customer-action-dropdown .dropdown-item:hover {
     background-color: #f1f5f9;
     color: #0f172a;
+}
+.customer-action-dropdown .dropdown-item.text-danger:hover {
+    background-color: #fee2e2 !important;
+    color: #dc2626 !important;
 }
 .customer-action-dropdown .dropdown-item:active {
     background-color: #e2e8f0;
@@ -634,6 +651,11 @@ $disabled_clients = intval($stats['disabled_customers'] ?? 0);
 
       </div>
       <div class="modal-footer border-top border-slate-100 py-3 px-4 bg-light" style="border-bottom-left-radius: 12px; border-bottom-right-radius: 12px;">
+        <?php if ($can_delete_customer): ?>
+        <button type="button" class="btn btn-sm btn-outline-danger me-auto d-flex align-items-center gap-1 delete-customer-from-modal" id="editModalDeleteBtn" style="font-size: 12px; font-weight: 500;">
+            <i class="bi bi-trash-fill"></i> Delete Customer
+        </button>
+        <?php endif; ?>
         <button type="button" class="btn btn-sm btn-white border-slate-200 shadow-sm px-3" data-bs-dismiss="modal" style="font-size: 12px; font-weight: 500; color: #475569;">Cancel</button>
         <button type="submit" id="saveEditCustomerBtn" class="btn btn-sm bg-success text-white shadow-sm px-3 gap-1 d-flex align-items-center" style="font-size: 12px; font-weight: 500;"><i class="bi bi-save"></i> Save Changes</button>
       </div>
@@ -2718,6 +2740,139 @@ table.on('draw', function() {
     $(document).on('click', '.edit-customer', function() {
         var customerId = $(this).data('id');
         fetchAndOpenEditModal(customerId);
+    });
+
+    // ================= CUSTOMER DELETE 2-STEP CONFIRMATION SYSTEM =================
+    function confirmAndDeleteCustomer(customerId, customerName, customerUsername) {
+        if (!customerId) return;
+
+        var safeName = $('<div>').text(customerName || 'this customer').html();
+        var safeUsername = customerUsername ? ' (' + $('<div>').text(customerUsername).html() + ')' : '';
+
+        // Step 1: First Confirmation Warning
+        Swal.fire({
+            title: 'Delete Customer?',
+            html: '<div class="text-start">' +
+                  '<p class="mb-2 fs-6">Are you sure you want to delete customer <strong>' + safeName + '</strong>' + safeUsername + '?</p>' +
+                  '<div class="alert alert-warning py-2 px-3 small mb-0 d-flex align-items-center gap-2">' +
+                  '<i class="bi bi-exclamation-triangle-fill fs-5 text-warning flex-shrink-0"></i>' +
+                  '<span><strong>Warning (1 of 2):</strong> This will initiate the customer deletion. You will be asked to confirm once more.</span>' +
+                  '</div>' +
+                  '</div>',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Yes, proceed',
+            cancelButtonText: 'Cancel',
+            reverseButtons: true,
+            customClass: {
+                popup: 'compact-swal-popup',
+                confirmButton: 'btn btn-sm btn-warning px-3 font-medium',
+                cancelButton: 'btn btn-sm btn-secondary px-3 text-white'
+            },
+            buttonsStyling: false
+        }).then(function(firstStep) {
+            if (!firstStep.isConfirmed) {
+                return; // User cancelled 1st prompt
+            }
+
+            // Step 2: Second / Final Confirmation Warning
+            Swal.fire({
+                title: 'Final Confirmation',
+                html: '<div class="text-start">' +
+                      '<div class="alert alert-danger py-2 px-3 small mb-3 d-flex align-items-center gap-2">' +
+                      '<i class="bi bi-shield-slash-fill fs-5 text-danger flex-shrink-0"></i>' +
+                      '<span><strong>FINAL WARNING (2 of 2):</strong> Are you <u>ABSOLUTELY SURE</u>? This action is permanent and cannot be undone!</span>' +
+                      '</div>' +
+                      '<p class="mb-2 fs-6">Permanently delete customer <strong>' + safeName + '</strong>' + safeUsername + '?</p>' +
+                      '<p class="text-danger small mb-0 fw-semibold">All customer data, invoices, payment history, and router secret will be permanently removed.</p>' +
+                      '</div>',
+                icon: 'error',
+                showCancelButton: true,
+                confirmButtonText: '<i class="bi bi-trash-fill me-1"></i> Yes, Permanently Delete',
+                cancelButtonText: 'No, Keep Customer',
+                reverseButtons: true,
+                customClass: {
+                    popup: 'compact-swal-popup',
+                    confirmButton: 'btn btn-sm btn-danger px-3 font-medium',
+                    cancelButton: 'btn btn-sm btn-secondary px-3 text-white'
+                },
+                buttonsStyling: false
+            }).then(function(secondStep) {
+                if (!secondStep.isConfirmed) {
+                    return; // User cancelled 2nd prompt
+                }
+
+                // Both warnings passed -> Execute deletion
+                Swal.fire({
+                    title: 'Deleting Customer...',
+                    text: 'Please wait while customer records are permanently deleted.',
+                    allowOutsideClick: false,
+                    allowEscapeKey: false,
+                    didOpen: function() {
+                        Swal.showLoading();
+                    }
+                });
+
+                $.ajax({
+                    url: '../ajax/delete_customer.php',
+                    type: 'POST',
+                    data: { customer_id: customerId },
+                    dataType: 'json',
+                    success: function(res) {
+                        if (res.status === 'success') {
+                            Swal.close();
+                            showToast('success', res.message || 'Customer deleted successfully.');
+                            if ($('#editCustomerModal').is(':visible')) {
+                                $('#editCustomerModal').modal('hide');
+                            }
+                            setTimeout(function() {
+                                location.reload();
+                            }, 700);
+                        } else {
+                            Swal.fire({
+                                icon: 'error',
+                                title: 'Cannot Delete Customer',
+                                text: res.message || 'Failed to delete customer.',
+                                customClass: {
+                                    confirmButton: 'btn btn-sm btn-primary px-3'
+                                },
+                                buttonsStyling: false
+                            });
+                        }
+                    },
+                    error: function(xhr) {
+                        var errMsg = (xhr.responseJSON && xhr.responseJSON.message) ? xhr.responseJSON.message : ('Server error: ' + (xhr.status ? (xhr.status + ' ' + xhr.statusText) : 'Failed to communicate with server'));
+                        Swal.fire({
+                            icon: 'error',
+                            title: 'Error',
+                            text: errMsg,
+                            customClass: {
+                                confirmButton: 'btn btn-sm btn-primary px-3'
+                            },
+                            buttonsStyling: false
+                        });
+                    }
+                });
+            });
+        });
+    }
+
+    // Trigger delete from Action dropdown
+    $(document).on('click', '.delete-customer', function(e) {
+        e.preventDefault();
+        var customerId = $(this).data('id');
+        var customerName = $(this).data('name') || '';
+        var customerUsername = $(this).data('username') || '';
+        confirmAndDeleteCustomer(customerId, customerName, customerUsername);
+    });
+
+    // Trigger delete from Edit Customer modal
+    $(document).on('click', '.delete-customer-from-modal', function(e) {
+        e.preventDefault();
+        var customerId = $('#edit_customer_id').val();
+        var customerName = $('#edit_name').val() || '';
+        var customerUsername = $('#edit_username').val() || '';
+        confirmAndDeleteCustomer(customerId, customerName, customerUsername);
     });
 
 
