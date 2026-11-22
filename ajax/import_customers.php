@@ -17,6 +17,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $tmpName = $_FILES['csv_file']['tmp_name'];
         $csvMimes = array('text/x-comma-separated-values', 'text/comma-separated-values', 'application/octet-stream', 'application/vnd.ms-excel', 'application/x-csv', 'text/x-csv', 'text/csv', 'application/csv', 'application/excel', 'application/vnd.msexcel', 'text/plain');
 
+        $file_ext = strtolower(pathinfo($_FILES['csv_file']['name'], PATHINFO_EXTENSION));
+        if ($file_ext !== 'csv') {
+            echo json_encode(['success' => false, 'message' => 'Invalid file format. Only .csv files are allowed.']);
+            exit;
+        }
+
         if (!empty($_FILES['csv_file']['name']) && in_array($_FILES['csv_file']['type'], $csvMimes)) {
             if (is_uploaded_file($tmpName)) {
                 $file = fopen($tmpName, 'r');

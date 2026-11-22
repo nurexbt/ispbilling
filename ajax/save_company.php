@@ -47,7 +47,7 @@ $logo_path = $current_logo;
 if (isset($_FILES['logo']) && $_FILES['logo']['error'] === UPLOAD_ERR_OK) {
     $file = $_FILES['logo'];
     $ext = pathinfo($file['name'], PATHINFO_EXTENSION);
-    $allowed_ext = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg'];
+    $allowed_ext = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
     
     if (in_array(strtolower($ext), $allowed_ext)) {
         $filename = 'logo_' . time() . '.' . $ext;

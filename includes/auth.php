@@ -1,6 +1,47 @@
 <?php
 if (session_status() === PHP_SESSION_NONE) {
+    $is_https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (isset($_SERVER['SERVER_PORT']) && $_SERVER['SERVER_PORT'] == 443);
+    @ini_set('session.cookie_httponly', '1');
+    @ini_set('session.use_only_cookies', '1');
+    if ($is_https) {
+        @ini_set('session.cookie_secure', '1');
+    }
+    @session_set_cookie_params([
+        'lifetime' => 0,
+        'path' => '/',
+        'domain' => '',
+        'secure' => $is_https,
+        'httponly' => true,
+        'samesite' => 'Lax'
+    ]);
     session_start();
+}
+
+// Global Security Response Headers
+if (!headers_sent()) {
+    header('X-Frame-Options: SAMEORIGIN');
+    header('X-Content-Type-Options: nosniff');
+    header('Referrer-Policy: strict-origin-when-cross-origin');
+    header('X-XSS-Protection: 1; mode=block');
+}
+
+// Initialize CSRF Token
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
+
+function get_csrf_token() {
+    return $_SESSION['csrf_token'] ?? '';
+}
+
+function validate_csrf_token($token = null) {
+    if ($token === null) {
+        $token = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? $_POST['csrf_token'] ?? '';
+    }
+    if (empty($_SESSION['csrf_token']) || empty($token)) {
+        return false;
+    }
+    return hash_equals($_SESSION['csrf_token'], $token);
 }
 
 $base_path = isset($base_path) ? $base_path : '';
@@ -244,6 +285,15 @@ if (isset($conn) && $conn instanceof mysqli && empty($_SESSION['__schema_verifie
             @$conn->query("ALTER TABLE store_tbl ADD COLUMN returned_at TIMESTAMP NULL DEFAULT NULL");
         }
         @$conn->query("ALTER TABLE store_tbl MODIFY COLUMN delivery_status ENUM('pending','accepted','rejected','used') DEFAULT 'pending'");
+
+        @$conn->query("CREATE TABLE IF NOT EXISTS login_attempts_tbl (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            ip_address VARCHAR(45) NOT NULL,
+            username VARCHAR(100) NOT NULL,
+            attempt_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            KEY idx_ip_time (ip_address, attempt_time),
+            KEY idx_user_time (username, attempt_time)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 
         if (session_status() === PHP_SESSION_ACTIVE) {
             $_SESSION['__schema_verified_v2'] = true;

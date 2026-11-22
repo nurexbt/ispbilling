@@ -2,6 +2,7 @@
 session_start();
 require_once '../includes/db.php';
 require_once '../includes/auth.php';
+require_once '../includes/upload_helper.php';
 
 
 header('Content-Type: application/json');
@@ -49,6 +50,7 @@ try {
         }
         
         $total_files = count($_FILES['attachments']['name']);
+        $allowed_ticket_exts = ['jpg', 'jpeg', 'png', 'webp', 'pdf', 'txt', 'doc', 'docx', 'xlsx'];
         for ($i = 0; $i < $total_files; $i++) {
             $file_name = $_FILES['attachments']['name'][$i];
             $file_tmp = $_FILES['attachments']['tmp_name'][$i];
@@ -60,10 +62,15 @@ try {
                 if ($file_size > 10 * 1024 * 1024) {
                     throw new Exception("File {$file_name} exceeds 10MB limit.");
                 }
+
+                // Check extension
+                if (!is_safe_file_extension($file_name, $allowed_ticket_exts)) {
+                    throw new Exception("File {$file_name} has an unallowed extension. Allowed: " . implode(', ', $allowed_ticket_exts));
+                }
                 
                 // Sanitize filename and create unique path
                 $clean_filename = preg_replace("/[^a-zA-Z0-9.-]/", "_", $file_name);
-                $unique_filename = time() . '_' . $i . '_' . $clean_filename;
+                $unique_filename = time() . '_' . $i . '_' . bin2hex(random_bytes(4)) . '_' . $clean_filename;
                 $destination = $upload_dir . $unique_filename;
                 $db_path = 'assets/uploads/tickets/' . $unique_filename;
                 

@@ -21,6 +21,7 @@ $header_company_initials = strtoupper(substr($header_company_name, 0, 2));
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="<?php echo htmlspecialchars(get_csrf_token()); ?>">
     <title>ISP Billing Software</title>
     
     <!-- Fonts -->

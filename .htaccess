@@ -1,0 +1,25 @@
+# ==========================================
+# Billsoft Production Web Security Configuration
+# ==========================================
+
+# 1. Prevent Directory Browsing
+Options -Indexes
+
+# 2. Block Access to Hidden / Sensitive Files & Folders
+<FilesMatch "^\.">
+    Order allow,deny
+    Deny from all
+</FilesMatch>
+
+<FilesMatch "(database\.sql|\.env|composer\.json|composer\.lock|\.git|\.md|\.log|package\.json)$">
+    Order allow,deny
+    Deny from all
+</FilesMatch>
+
+# 3. HTTP Security Headers
+<IfModule mod_headers.c>
+    Header set X-Frame-Options "SAMEORIGIN"
+    Header set X-Content-Type-Options "nosniff"
+    Header set Referrer-Policy "strict-origin-when-cross-origin"
+    Header set X-XSS-Protection "1; mode=block"
+</IfModule>

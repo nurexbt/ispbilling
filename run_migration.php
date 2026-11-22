@@ -14,6 +14,14 @@ $conn->query("ALTER TABLE store_tbl ADD COLUMN IF NOT EXISTS approved_at TIMESTA
 $conn->query("ALTER TABLE store_tbl ADD COLUMN IF NOT EXISTS used_at TIMESTAMP NULL DEFAULT NULL");
 $conn->query("ALTER TABLE store_tbl ADD COLUMN IF NOT EXISTS returned_at TIMESTAMP NULL DEFAULT NULL");
 $conn->query("ALTER TABLE store_tbl MODIFY COLUMN delivery_status ENUM('pending','accepted','rejected','used') DEFAULT 'pending'");
+$conn->query("CREATE TABLE IF NOT EXISTS login_attempts_tbl (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    ip_address VARCHAR(45) NOT NULL,
+    username VARCHAR(100) NOT NULL,
+    attempt_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_ip_time (ip_address, attempt_time),
+    KEY idx_user_time (username, attempt_time)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 
 echo $conn->error ? 'Error: ' . $conn->error : '<b style="color:green">Done: all migrations applied successfully</b>';
 $conn->close();
