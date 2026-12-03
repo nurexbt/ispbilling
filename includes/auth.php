@@ -233,7 +233,7 @@ if ($current_script == 'index.php') {
 }
 
 // Auto-check and ensure all required schema columns exist across tables (zero downtime on server deploy)
-if (isset($conn) && $conn instanceof mysqli && empty($_SESSION['__schema_verified_v2'])) {
+if (isset($conn) && $conn instanceof mysqli && empty($_SESSION['__schema_verified_v3'])) {
     try {
         // connection_request_tbl
         $chk_cr = $conn->query("SHOW COLUMNS FROM connection_request_tbl LIKE 'customer_id'");
@@ -295,8 +295,23 @@ if (isset($conn) && $conn instanceof mysqli && empty($_SESSION['__schema_verifie
             KEY idx_user_time (username, attempt_time)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 
+        // Performance indexes for customer_tbl server-side DataTables search/filter/sort
+        $customerIndexes = [
+            'idx_cust_name'         => 'name',
+            'idx_cust_username'     => 'username',
+            'idx_cust_phone'        => 'phone',
+            'idx_cust_billing_date' => 'billing_date',
+            'idx_cust_pppoe'        => 'pppoe_status',
+        ];
+        foreach ($customerIndexes as $idxName => $colExpr) {
+            $chk_idx = $conn->query("SHOW INDEX FROM customer_tbl WHERE Key_name = '$idxName'");
+            if ($chk_idx && $chk_idx->num_rows === 0) {
+                @$conn->query("ALTER TABLE customer_tbl ADD INDEX `$idxName` (`$colExpr`)");
+            }
+        }
+
         if (session_status() === PHP_SESSION_ACTIVE) {
-            $_SESSION['__schema_verified_v2'] = true;
+            $_SESSION['__schema_verified_v3'] = true;
         }
     } catch (Throwable $e) {
         // Suppress to ensure requests continue smoothly

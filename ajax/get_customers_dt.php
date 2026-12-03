@@ -5,6 +5,7 @@
  * Supports: search, sort, pagination, billing/router/nid/special/date filters.
  */
 require_once '../includes/db.php';
+require_once '../includes/auth.php';
 header('Content-Type: application/json');
 
 // ── Auth check ────────────────────────────────────────────────────────────────
@@ -15,13 +16,15 @@ if (!has_permission('customer_view')) {
 
 // ── DataTables params ─────────────────────────────────────────────────────────
 $draw   = intval($_POST['draw']   ?? 1);
-$start  = intval($_POST['start']  ?? 0);
-$length = intval($_POST['length'] ?? 25);
+$start  = max(0, intval($_POST['start']  ?? 0));
+$rawLen = intval($_POST['length'] ?? 10);
+$length = $rawLen === -1 ? 500 : max(1, min(200, $rawLen));
 $search = trim($_POST['search']['value'] ?? '');
 
-// Sort column
-$orderColIdx = intval($_POST['order'][0]['column'] ?? 0);
-$orderDir    = strtolower($_POST['order'][0]['dir'] ?? 'desc') === 'asc' ? 'ASC' : 'DESC';
+// Sort column (default to newest c.id DESC when no sort column is active)
+$hasOrder    = !empty($_POST['order'][0]) && isset($_POST['order'][0]['column']);
+$orderColIdx = $hasOrder ? intval($_POST['order'][0]['column']) : 0;
+$orderDir    = $hasOrder ? (strtolower($_POST['order'][0]['dir'] ?? 'desc') === 'asc' ? 'ASC' : 'DESC') : 'DESC';
 $orderableColumns = [
     0 => 'c.id',
     1 => 'c.name',
@@ -35,12 +38,15 @@ $orderableColumns = [
 $orderBy = $orderableColumns[$orderColIdx] ?? 'c.id';
 
 // ── Custom filter params ──────────────────────────────────────────────────────
-$filterBilling = trim($_POST['filter_billing'] ?? '');   // 'Paid' | 'Unpaid' | ''
-$filterRouter  = trim($_POST['filter_router']  ?? '');   // 'Enabled' | 'Disabled' | ''
-$filterNid     = trim($_POST['filter_nid']     ?? '');   // 'Yes'(missing) | 'No' | ''
-$filterSpecial = trim($_POST['filter_special'] ?? '');   // 'Yes' | 'No' | ''
+$filterBilling  = trim($_POST['filter_billing']   ?? '');   // 'Paid' | 'Unpaid' | ''
+$filterRouter   = trim($_POST['filter_router']    ?? '');   // 'Enabled' | 'Disabled' | ''
+$filterNid      = trim($_POST['filter_nid']       ?? '');   // 'Yes'(missing) | 'No' | ''
+$filterSpecial  = trim($_POST['filter_special']   ?? '');   // 'Yes' | 'No' | ''
 $filterDateFrom = trim($_POST['filter_date_from'] ?? '');
 $filterDateTo   = trim($_POST['filter_date_to']   ?? '');
+$statFilter     = trim($_POST['stat_filter']      ?? '');   // 'status-paid' | 'status-unpaid' | 'pppoe-disabled' | ''
+$expiryFilter   = trim($_POST['expiry_filter']    ?? '');   // 'today' | 'tomorrow' | 'next7days' | ''
+$actionMode     = trim($_POST['action_mode']      ?? 'dropdown'); // 'dropdown' | 'ledger_only' | 'buttons'
 
 // ── Build WHERE ───────────────────────────────────────────────────────────────
 $where = ['1=1'];
@@ -49,9 +55,25 @@ $types  = '';
 
 if ($search !== '') {
     $like = '%' . $search . '%';
-    $where[] = '(c.name LIKE ? OR c.username LIKE ? OR c.phone LIKE ? OR c.onu_sn LIKE ? OR a.area_name LIKE ? OR p.given_name LIKE ?)';
-    $params = array_merge($params, [$like, $like, $like, $like, $like, $like]);
-    $types .= 'ssssss';
+    $where[] = '(c.name LIKE ? OR c.username LIKE ? OR c.phone LIKE ? OR c.onu_sn LIKE ? OR c.nid_no LIKE ? OR a.area_name LIKE ? OR s.subarea_name LIKE ? OR p.given_name LIKE ?)';
+    $params = array_merge($params, [$like, $like, $like, $like, $like, $like, $like, $like]);
+    $types .= 'ssssssss';
+}
+
+if ($statFilter === 'status-paid') {
+    $where[] = '(c.advance_payment - c.previous_due) >= 0';
+} elseif ($statFilter === 'status-unpaid') {
+    $where[] = '(c.advance_payment - c.previous_due) < 0';
+} elseif ($statFilter === 'pppoe-disabled') {
+    $where[] = "c.pppoe_status = 'disable'";
+}
+
+if ($expiryFilter === 'today') {
+    $where[] = 'c.billing_date = CURDATE()';
+} elseif ($expiryFilter === 'tomorrow') {
+    $where[] = 'c.billing_date = DATE_ADD(CURDATE(), INTERVAL 1 DAY)';
+} elseif ($expiryFilter === 'next7days') {
+    $where[] = 'c.billing_date BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 7 DAY)';
 }
 
 if ($filterBilling === 'Paid') {
@@ -98,14 +120,8 @@ $baseJoin = "FROM customer_tbl c
     LEFT JOIN host_tbl h    ON c.router_id  = h.id
     LEFT JOIN package_tbl p ON c.package_id = p.id";
 
-// Total records (no filter)
-$totalRes = $conn->query("SELECT COUNT(*) AS cnt FROM customer_tbl c $baseJoin");
-// Wait – the joins don't need c prefix in FROM; re-do:
-$totalRes = $conn->query("SELECT COUNT(*) AS cnt FROM customer_tbl c
-    LEFT JOIN area_tbl a    ON c.area_id    = a.id
-    LEFT JOIN subarea_tbl s ON c.subarea_id = s.id
-    LEFT JOIN host_tbl h    ON c.router_id  = h.id
-    LEFT JOIN package_tbl p ON c.package_id = p.id");
+// Total records (no filter - fast direct count without joins)
+$totalRes = $conn->query("SELECT COUNT(*) AS cnt FROM customer_tbl");
 $totalRecords = $totalRes ? intval($totalRes->fetch_assoc()['cnt']) : 0;
 
 // Filtered count
@@ -171,7 +187,7 @@ while ($row = $result->fetch_assoc()) {
     $subareaHtml = !empty($row['subarea_name'])
         ? ' <i class="bi bi-chevron-right text-slate-300" style="font-size:10px;"></i> ' . htmlspecialchars($row['subarea_name']) : '';
     $col3 = '<div class="text-slate-700" style="font-size:12px;font-weight:500;">' . htmlspecialchars($row['area_name'] ?? '') . $subareaHtml . '</div>'
-          . '<div class="text-slate-500 mt-1" style="font-size:11px;max-width:150px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="' . htmlspecialchars($row['address'] ?? '') . '">' . htmlspecialchars($row['address'] ?? '') . '</div>';
+          . '<div class="text-slate-500 mt-1" style="font-size:11px;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="' . htmlspecialchars($row['address'] ?? '') . '">' . htmlspecialchars($row['address'] ?? '') . '</div>';
 
     // Col 4: Service Details
     $discountHtml = ($row['discount'] > 0)
@@ -210,10 +226,25 @@ while ($row = $result->fetch_assoc()) {
     $canLedger  = has_permission('customer_ledger');
     $canSupport = has_permission('support_ticket_view');
     $col8 = '';
-    if ($canEdit || $canDelete || $canLedger || $canSupport) {
+    if ($actionMode === 'ledger_only') {
+        if ($canLedger) {
+            $col8 = '<div class="d-flex gap-1"><button type="button" class="btn btn-sm btn-info text-white shadow-sm view-ledger" data-id="' . $row['id'] . '" style="font-size:11px;"><i class="bi bi-wallet2"></i> Ledger</button></div>';
+        }
+    } elseif ($actionMode === 'buttons') {
+        if ($canLedger || $canEdit) {
+            $col8 = '<div class="d-flex gap-1">';
+            if ($canLedger) {
+                $col8 .= '<button type="button" class="btn btn-sm btn-info text-white shadow-sm view-ledger" data-id="' . $row['id'] . '" style="font-size:11px;"><i class="bi bi-wallet2"></i> Ledger</button>';
+            }
+            if ($canEdit) {
+                $col8 .= '<button type="button" class="btn btn-sm btn-success text-white shadow-sm edit-customer" data-id="' . $row['id'] . '" style="font-size:11px;"><i class="bi bi-pencil-square"></i></button>';
+            }
+            $col8 .= '</div>';
+        }
+    } elseif ($canEdit || $canDelete || $canLedger || $canSupport) {
         $ledgerItem  = $canLedger  ? '<li><a href="javascript:void(0)" class="dropdown-item d-flex align-items-center gap-2 view-ledger" data-id="' . $row['id'] . '"><i class="bi bi-wallet2 text-primary" style="width:18px;font-size:14px;text-align:center;"></i><span>Customer Ledger</span></a></li>' : '';
         $editItem    = $canEdit    ? '<li><a href="javascript:void(0)" class="dropdown-item d-flex align-items-center gap-2 edit-customer" data-id="' . $row['id'] . '"><i class="bi bi-pencil-square text-success" style="width:18px;font-size:14px;text-align:center;"></i><span>Edit Customer</span></a></li>' : '';
-        $ticketItem  = '<li><a href="javascript:void(0)" class="dropdown-item d-flex align-items-center gap-2 view-tickets" data-id="' . $row['id'] . '" data-name="' . htmlspecialchars($row['name']) . '" data-username="' . htmlspecialchars($row['username']) . '"><i class="bi bi-ticket-detailed text-warning" style="width:18px;font-size:14px;text-align:center;"></i><span>Ticket</span></a></li>';
+        $ticketItem  = '<li><a href="javascript:void(0)" class="dropdown-item d-flex align-items-center gap-2 view-tickets" data-id="' . $row['id'] . '" data-name="' . htmlspecialchars($row['name'], ENT_QUOTES) . '" data-username="' . htmlspecialchars($row['username'], ENT_QUOTES) . '"><i class="bi bi-ticket-detailed text-warning" style="width:18px;font-size:14px;text-align:center;"></i><span>Ticket</span></a></li>';
         $deleteItem  = $canDelete  ? '<li><hr class="dropdown-divider my-1"></li><li><a href="javascript:void(0)" class="dropdown-item d-flex align-items-center gap-2 text-danger delete-customer" data-id="' . $row['id'] . '" data-name="' . htmlspecialchars($row['name'], ENT_QUOTES) . '" data-username="' . htmlspecialchars($row['username'], ENT_QUOTES) . '"><i class="bi bi-trash-fill text-danger" style="width:18px;font-size:14px;text-align:center;"></i><span>Delete Customer</span></a></li>' : '';
         $col8 = '<div class="dropdown d-inline-block">'
               . '<button type="button" class="btn btn-sm customer-action-btn shadow-sm" data-bs-toggle="dropdown" data-bs-display="static" aria-expanded="false" title="Customer Actions"><i class="bi bi-three-dots-vertical"></i></button>'
@@ -223,8 +254,7 @@ while ($row = $result->fetch_assoc()) {
     }
 
     $data[] = [
-        'DT_RowId'    => 'row_' . $row['id'],
-        'DT_RowAttr'  => [],
+        'DT_RowId' => 'row_' . $row['id'],
         0 => $col0,
         1 => $col1,
         2 => $col2,

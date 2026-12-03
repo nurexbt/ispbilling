@@ -10,16 +10,6 @@ include '../includes/header.php';
 
 include 'includes/sidebar.php';
 
-// Fetch Customers
-$customers_query = "SELECT c.*, a.area_name, s.subarea_name, h.device_name as router_name, p.given_name as package_name 
-                    FROM customer_tbl c
-                    LEFT JOIN area_tbl a ON c.area_id = a.id
-                    LEFT JOIN subarea_tbl s ON c.subarea_id = s.id
-                    LEFT JOIN host_tbl h ON c.router_id = h.id
-                    LEFT JOIN package_tbl p ON c.package_id = p.id
-                    ORDER BY c.id DESC";
-$customers_result = $conn->query($customers_query);
-
 // Fetch Areas for Edit form
 $areas_list = [];
 $ar_res = $conn->query("SELECT id, area_name FROM area_tbl");
@@ -127,151 +117,24 @@ $disabled_clients = intval($stats['disabled_customers'] ?? 0);
             </div>
         </div>
 
-        <div class="p-0">
+        <div class="p-0 customer-table-scroll">
             <table id="customerTable" class="table align-middle mb-0" style="width:100%; border-collapse: collapse;">
                 <thead style="background-color: #F8FAFC;">
                     <tr>
-                        <th class="border-0 text-slate-500" style="font-size: 11px; padding: 12px 16px;">#</th>
-                        <th class="border-0 text-slate-500" style="font-size: 11px; padding: 12px 16px;">Client Details</th>
-                        <th class="border-0 text-slate-500" style="font-size: 11px; padding: 12px 16px;">Contact</th>
-                        <th class="border-0 text-slate-500" style="font-size: 11px; padding: 12px 16px;">Location</th>
-                        <th class="border-0 text-slate-500" style="font-size: 11px; padding: 12px 16px;">Service details</th>
-                        <th class="border-0 text-slate-500" style="font-size: 11px; padding: 12px 16px;">Dates</th>
-                        <th class="border-0 text-slate-500" style="font-size: 11px; padding: 12px 16px;">Balance</th>
-                        <th class="border-0 text-slate-500" style="font-size: 11px; padding: 12px 16px;">Status</th>
-                        <?php if (has_permission('customer_edit') || has_permission('customer_delete') || has_permission('customer_ledger')): ?>
-<th class="border-0 text-slate-500 text-center" style="font-size: 11px; padding: 12px 16px; width: 70px;">Action</th>
-<?php endif; ?>
+                        <th class="border-0 text-slate-500" style="font-size: 11px; width: 45px;">#</th>
+                        <th class="border-0 text-slate-500" style="font-size: 11px; width: 22%;">Client Details</th>
+                        <th class="border-0 text-slate-500" style="font-size: 11px; width: 14%;">Contact</th>
+                        <th class="border-0 text-slate-500" style="font-size: 11px; width: 15%;">Location</th>
+                        <th class="border-0 text-slate-500" style="font-size: 11px; width: 16%;">Service details</th>
+                        <th class="border-0 text-slate-500" style="font-size: 11px; width: 12%;">Dates</th>
+                        <th class="border-0 text-slate-500" style="font-size: 11px; width: 8%;">Balance</th>
+                        <th class="border-0 text-slate-500" style="font-size: 11px; width: 9%;">Status</th>
+                        <?php if (has_permission('customer_edit') || has_permission('customer_delete') || has_permission('customer_ledger') || has_permission('support_ticket_view')): ?>
+                        <th class="border-0 text-slate-500 text-center" style="font-size: 11px; width: 70px;">Action</th>
+                        <?php endif; ?>
                     </tr>
                 </thead>
-                <tbody style="border-top: 1px solid var(--border-slate-200);">
-                    <?php if ($customers_result && $customers_result->num_rows > 0): ?>
-                        <?php $i = 1; while ($row = $customers_result->fetch_assoc()): ?>
-                        <tr>
-                            <td class="text-slate-500" style="font-size: 11px; padding: 12px 16px;"><?= $i++ ?></td>
-                            <td style="padding: 12px 16px;">
-                                <div class="text-slate-900" style="font-size: 13px; font-weight: 500;">
-                                    <?= htmlspecialchars($row['name']) ?>
-                                    <?php if (!empty($row['is_special'])): ?>
-                                    <i class="bi bi-star-fill text-warning ms-1" title="Special User" style="font-size: 11px;"></i>
-                                    <?php endif; ?>
-                                </div>
-                                <div class="text-slate-500 mt-1" style="font-size: 11px;"><span class="fw-semibold">User:</span> <?= htmlspecialchars($row['username']) ?>, <span class="fw-semibold">Pass:</span> <?= htmlspecialchars($row['password']) ?></div>
-                                <?php if (!empty($row['onu_sn'])): ?>
-                                <div class="text-slate-500 mt-1" style="font-size: 10px;"><span class="fw-semibold">ONU:</span> <?= htmlspecialchars($row['onu_sn']) ?></div>
-                                <?php endif; ?>
-                            </td>
-                            <td style="padding: 12px 16px;">
-                                <div class="text-slate-700" style="font-size: 12px;"><i class="bi bi-telephone text-slate-400 me-1"></i> <?= htmlspecialchars($row['phone']) ?></div>
-                                <?php if (!empty($row['email'])): ?>
-                                <div class="text-slate-500" style="font-size: 11px;"><i class="bi bi-envelope text-slate-400 me-1"></i> <?= htmlspecialchars($row['email']) ?></div>
-                                <?php endif; ?>
-                                <?php if (!empty($row['nid_no'])): ?>
-                                <div class="text-slate-500 mt-1" style="font-size: 11px;"><i class="bi bi-person-badge text-slate-400 me-1"></i> NID: <?= htmlspecialchars($row['nid_no']) ?></div>
-                                <?php endif; ?>
-                            </td>
-                            <td style="padding: 12px 16px;">
-                                <div class="text-slate-700" style="font-size: 12px; font-weight: 500;">
-                                    <?= htmlspecialchars($row['area_name']) ?> 
-                                    <?= !empty($row['subarea_name']) ? ' <i class="bi bi-chevron-right text-slate-300" style="font-size:10px;"></i> ' . htmlspecialchars($row['subarea_name']) : '' ?>
-                                </div>
-                                <div class="text-slate-500 mt-1" style="font-size: 11px; max-width: 150px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="<?= htmlspecialchars($row['address']) ?>"><?= htmlspecialchars($row['address']) ?></div>
-                            </td>
-                            <td style="padding: 12px 16px;">
-                                <div class="text-slate-700" style="font-size: 12px;"><span class="fw-semibold">Router:</span> <?= htmlspecialchars($row['router_name'] ?? 'N/A') ?></div>
-                                <div class="text-slate-500" style="font-size: 11px;"><span class="fw-semibold">Package:</span> <?= htmlspecialchars($row['package_name'] ?? 'N/A') ?> - ৳<?= htmlspecialchars($row['package_price']) ?></div>
-                                <?php if ($row['discount'] > 0): ?>
-                                <div class="text-success mt-1" style="font-size: 10px; font-weight: 500;"><i class="bi bi-tag-fill me-1"></i>Discount: ৳<?= htmlspecialchars($row['discount']) ?></div>
-                                <?php endif; ?>
-                            </td>
-                            <td style="padding: 12px 16px;">
-                                <div class="text-slate-700" style="font-size: 11px;"><span class="fw-semibold">Conn:</span> <?= htmlspecialchars($row['connection_date']) ?></div>
-                                <div class="text-slate-700 mt-1" style="font-size: 11px;"><span class="fw-semibold">Bill:</span> <?= htmlspecialchars($row['billing_date']) ?></div>
-                                <div class="text-slate-700 mt-1" style="font-size: 11px;"><span class="fw-semibold">Cycle:</span> <?= htmlspecialchars($row['payment_cycle_date']) ?></div>
-                            </td>
-                            <td style="padding: 12px 16px;">
-                                <?php 
-                                    $balance = $row['advance_payment'] - $row['previous_due'];
-                                    $balanceClass = 'text-slate-500';
-                                    if ($balance > 0) $balanceClass = 'text-success fw-bold';
-                                    if ($balance < 0) $balanceClass = 'text-danger fw-bold';
-                                ?>
-                                <div class="<?= $balanceClass ?>" style="font-size: 12px;">
-                                    <?= $balance >= 0 ? '+' : '' ?>৳<?= number_format($balance, 2) ?>
-                                </div>
-                            </td>
-                            <td style="padding: 12px 16px;">
-                                <?php 
-                                    $isPaid = $balance >= 0;
-                                    $statusClass = $isPaid ? 'bg-success' : 'bg-danger';
-                                    $statusText = $isPaid ? 'Paid' : 'Unpaid';
-                                    $pppoeDisabled = ($row['pppoe_status'] ?? '') === 'disable';
-                                    $isInactive = (isset($row['status']) && strcasecmp($row['status'], 'Inactive') === 0);
-                                ?>
-                                <span class="d-none">status-<?= strtolower($statusText) ?> <?= $pppoeDisabled ? 'pppoe-disabled' : 'pppoe-enabled' ?> <?= $isInactive ? 'status-inactive' : 'status-active' ?></span>
-                                <?php if ($isInactive): ?>
-                                <div class="mb-1 customer-inactive-badge">
-                                    <span class="badge bg-secondary text-white px-2 py-1" style="font-size: 10.5px; border-radius: 4px; font-weight: 600;">
-                                        <i class="bi bi-person-x-fill me-1"></i>Inactive
-                                    </span>
-                                </div>
-                                <?php endif; ?>
-                                <div class="badge <?= $statusClass ?> text-white px-2 py-1" style="font-size: 11px; border-radius: 4px; font-weight: 500;">
-                                    <?= $statusText ?>
-                                </div>
-                                <?php 
-                                    $pppoeDisabled = ($row['pppoe_status'] ?? '') === 'disable';
-                                    $routerStatusText = $pppoeDisabled ? 'Disabled' : 'Enabled';
-                                    $routerBadgeClass = $pppoeDisabled ? 'bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25' : 'bg-success bg-opacity-10 text-success border border-success border-opacity-25';
-                                ?>
-                                <div class="router-status-badge mt-1" data-username="<?= htmlspecialchars($row['username']) ?>">
-                                    <span class="badge <?= $routerBadgeClass ?>" style="font-size: 10px;">
-                                        <i class="bi bi-router"></i> <?= $routerStatusText ?>
-                                    </span>
-                                </div>
-                            </td>
-                            <?php if (has_permission('customer_edit') || has_permission('customer_delete') || has_permission('customer_ledger') || has_permission('support_ticket_view')): ?>
-                            <td class="text-center" style="padding: 12px 16px;">
-                                <div class="dropdown d-inline-block">
-                                    <button type="button" 
-                                            class="btn btn-sm customer-action-btn shadow-sm" 
-                                            data-bs-toggle="dropdown" 
-                                            data-bs-display="static"
-                                            aria-expanded="false" 
-                                            title="Customer Actions">
-                                        <i class="bi bi-three-dots-vertical"></i>
-                                    </button>
-                                    <ul class="dropdown-menu dropdown-menu-end customer-action-dropdown shadow-lg border-0">
-                                        <?php if (has_permission('customer_ledger')): ?>
-                                        <li>
-                                            <a href="javascript:void(0)" class="dropdown-item d-flex align-items-center gap-2 view-ledger" data-id="<?= $row['id'] ?>">
-                                                <i class="bi bi-wallet2 text-primary" style="width: 18px; font-size: 14px; text-align: center;"></i>
-                                                <span>Customer Ledger</span>
-                                            </a>
-                                        </li>
-                                        <?php endif; ?>
-                                        <?php if (has_permission('customer_edit')): ?>
-                                        <li>
-                                            <a href="javascript:void(0)" class="dropdown-item d-flex align-items-center gap-2 edit-customer" data-id="<?= $row['id'] ?>">
-                                                <i class="bi bi-pencil-square text-success" style="width: 18px; font-size: 14px; text-align: center;"></i>
-                                                <span>Edit Customer</span>
-                                            </a>
-                                        </li>
-                                        <?php endif; ?>
-                                        <li>
-                                            <a href="javascript:void(0)" class="dropdown-item d-flex align-items-center gap-2 view-tickets" data-id="<?= $row['id'] ?>" data-name="<?= htmlspecialchars($row['name']) ?>" data-username="<?= htmlspecialchars($row['username']) ?>">
-                                                <i class="bi bi-ticket-detailed text-warning" style="width: 18px; font-size: 14px; text-align: center;"></i>
-                                                <span>Ticket</span>
-                                            </a>
-                                        </li>
-                                    </ul>
-                                </div>
-                            </td>
-                            <?php endif; ?>
-                        </tr>
-                        <?php endwhile; ?>
-                    <?php endif; ?>
-                </tbody>
+                <tbody style="border-top: 1px solid var(--border-slate-200);"></tbody>
             </table>
         </div>
     </div>
@@ -1408,208 +1271,67 @@ $(document).ready(function() {
         }
     });
 
+    var statFilterVal = '';
+    var hasActionCol = $('#customerTable thead th').length > 8;
+    var dtColDefs = [
+        { orderable: false, targets: hasActionCol ? [0, 8] : [0] }
+    ];
+    if (hasActionCol) {
+        dtColDefs.push({ className: 'text-center', targets: [8] });
+    }
+
     var table = $('#customerTable').DataTable({
-        "order": [] // Disable initial sorting
+        processing: true,
+        serverSide: true,
+        autoWidth: false,
+        deferRender: true,
+        searchDelay: 250,
+        pageLength: 10,
+        order: [],
+        columnDefs: dtColDefs,
+        ajax: {
+            url: '../ajax/get_customers_dt.php',
+            type: 'POST',
+            data: function(d) {
+                d.stat_filter = statFilterVal;
+                d.action_mode = 'dropdown';
+                d.filter_billing = ($('#billingNeuSwitch').attr('data-filtered') === 'true') ? ($('#billingNeuSwitch').is(':checked') ? 'Paid' : 'Unpaid') : '';
+                d.filter_router  = ($('#routerNeuSwitch').attr('data-filtered') === 'true') ? ($('#routerNeuSwitch').is(':checked') ? 'Enabled' : 'Disabled') : '';
+                d.filter_nid     = ($('#nidNeuSwitch').attr('data-filtered') === 'true') ? ($('#nidNeuSwitch').is(':checked') ? 'Yes' : 'No') : '';
+                d.filter_special = ($('#specialNeuSwitch').attr('data-filtered') === 'true') ? ($('#specialNeuSwitch').is(':checked') ? 'Yes' : 'No') : '';
+                d.filter_date_from = $('#filterDateFrom').val() || '';
+                d.filter_date_to   = $('#filterDateTo').val() || '';
+            }
+        }
     });
     
-    // Custom Toolbar Search
-    $('#searchCustomer').on('keyup', function() {
-        table.search(this.value).draw();
+    // Debounced Toolbar Search
+    var searchTimer = null;
+    $('#searchCustomer').on('input', function() {
+        var val = this.value;
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(function() {
+            table.search(val).draw();
+        }, 220);
     });
 
     // Filter Table by Customer Stat Cards
     $(document).on('click', '.customer-stat-card', function() {
-        var filterVal = $(this).data('filter');
+        var filterVal = $(this).data('filter') || '';
         if ($(this).hasClass('active-filter') || !filterVal) {
             $('.customer-stat-card').removeClass('active-filter');
-            table.column(7).search('').draw();
+            statFilterVal = '';
         } else {
             $('.customer-stat-card').removeClass('active-filter');
             $(this).addClass('active-filter');
-            table.column(7).search(filterVal).draw();
+            statFilterVal = filterVal;
         }
+        table.draw();
     });
 
     // Track switch interaction for filtering
     $('.filter-switch-checkbox').on('change', function() {
         $(this).attr('data-filtered', 'true');
-    });
-
-    // Custom Filters
-    $.fn.dataTable.ext.search.push(function(settings, data, dataIndex, rowData, counter) {
-        if (settings.nTable.id !== 'customerTable') return true;
-
-        var isBillingFiltered = $('#billingNeuSwitch').attr('data-filtered') === 'true';
-        var filterBilling = isBillingFiltered ? ($('#billingNeuSwitch').is(':checked') ? 'Paid' : 'Unpaid') : '';
-        
-        var isRouterFiltered = $('#routerNeuSwitch').attr('data-filtered') === 'true';
-        var filterRouter = isRouterFiltered ? ($('#routerNeuSwitch').is(':checked') ? 'Enabled' : 'Disabled') : '';
-        
-        var isNidFiltered = $('#nidNeuSwitch').attr('data-filtered') === 'true';
-        var filterNid = isNidFiltered ? ($('#nidNeuSwitch').is(':checked') ? 'Yes' : 'No') : '';
-        
-        var isSpecialFiltered = $('#specialNeuSwitch').attr('data-filtered') === 'true';
-        var filterSpecial = isSpecialFiltered ? ($('#specialNeuSwitch').is(':checked') ? 'Yes' : 'No') : '';
-
-        var filterDateFrom = $('#filterDateFrom').val();
-        var filterDateTo = $('#filterDateTo').val();
-
-        var clientNodeHtml = settings.aoData[dataIndex].anCells[1].innerHTML || '';
-        var contactNodeText = settings.aoData[dataIndex].anCells[2].innerText || '';
-        var statusNodeText = settings.aoData[dataIndex].anCells[7].innerText || '';
-        var datesNodeText = settings.aoData[dataIndex].anCells[5].innerText || '';
-
-        // NID Missing Filter
-        if (filterNid) {
-            var hasNid = contactNodeText.indexOf('NID:') !== -1;
-            if (filterNid === 'Yes' && hasNid) {
-                return false; // User selected "Yes" (Missing), but NID exists
-            }
-            if (filterNid === 'No' && !hasNid) {
-                return false; // User selected "No" (Not missing), but NID doesn't exist
-            }
-        }
-
-        // Special User Filter
-        if (filterSpecial) {
-            var hasSpecial = clientNodeHtml.indexOf('Special User') !== -1;
-            if (filterSpecial === 'Yes' && !hasSpecial) {
-                return false;
-            }
-            if (filterSpecial === 'No' && hasSpecial) {
-                return false;
-            }
-        }
-
-        // Billing Status Filter
-        if (filterBilling) {
-            if (statusNodeText.indexOf(filterBilling) === -1) {
-                return false;
-            }
-        }
-
-        // Router Status Filter
-        if (filterRouter) {
-            if (statusNodeText.indexOf(filterRouter) === -1) {
-                return false;
-            }
-        }
-
-        // Date Expired Filter (Parse Billing Date)
-        if (filterDateFrom || filterDateTo) {
-            var cycleMatch = datesNodeText.match(/Bill:\s*(\d{4}-\d{2}-\d{2})/);
-            if (cycleMatch && cycleMatch[1]) {
-                var cycleDate = new Date(cycleMatch[1]);
-                if (filterDateFrom) {
-                    if (cycleDate < new Date(filterDateFrom)) return false;
-                }
-                if (filterDateTo) {
-                    if (cycleDate > new Date(filterDateTo)) return false;
-                }
-            } else {
-                return false; // No billing date found but filter active
-            }
-        }
-
-        return true;
-    });
-
-    $('#applyFilterBtn').on('click', function() {
-        table.draw();
-        var offcanvasElement = document.getElementById('filterOffcanvas');
-        var offcanvas = bootstrap.Offcanvas.getInstance(offcanvasElement);
-        if (offcanvas) offcanvas.hide();
-    });
-
-    $('#resetFilterBtn').on('click', function() {
-        $('#customerFilterForm')[0].reset();
-        $('.filter-switch-checkbox').attr('data-filtered', 'false');
-        table.draw();
-    });
-
-    // Router Status Async Check
-    // Track switch interaction for filtering
-    $('.filter-switch-checkbox').on('change', function() {
-        $(this).attr('data-filtered', 'true');
-    });
-
-    // Custom Filters
-    $.fn.dataTable.ext.search.push(function(settings, data, dataIndex, rowData, counter) {
-        if (settings.nTable.id !== 'customerTable') return true;
-
-        var isBillingFiltered = $('#billingNeuSwitch').attr('data-filtered') === 'true';
-        var filterBilling = isBillingFiltered ? ($('#billingNeuSwitch').is(':checked') ? 'Paid' : 'Unpaid') : '';
-        
-        var isRouterFiltered = $('#routerNeuSwitch').attr('data-filtered') === 'true';
-        var filterRouter = isRouterFiltered ? ($('#routerNeuSwitch').is(':checked') ? 'Enabled' : 'Disabled') : '';
-        
-        var isNidFiltered = $('#nidNeuSwitch').attr('data-filtered') === 'true';
-        var filterNid = isNidFiltered ? ($('#nidNeuSwitch').is(':checked') ? 'Yes' : 'No') : '';
-        
-        var isSpecialFiltered = $('#specialNeuSwitch').attr('data-filtered') === 'true';
-        var filterSpecial = isSpecialFiltered ? ($('#specialNeuSwitch').is(':checked') ? 'Yes' : 'No') : '';
-
-        var filterDateFrom = $('#filterDateFrom').val();
-        var filterDateTo = $('#filterDateTo').val();
-
-        var clientNodeHtml = settings.aoData[dataIndex].anCells[1].innerHTML || '';
-        var contactNodeText = settings.aoData[dataIndex].anCells[2].innerText || '';
-        var statusNodeText = settings.aoData[dataIndex].anCells[7].innerText || '';
-        var datesNodeText = settings.aoData[dataIndex].anCells[5].innerText || '';
-
-        // NID Missing Filter
-        if (filterNid) {
-            var hasNid = contactNodeText.indexOf('NID:') !== -1;
-            if (filterNid === 'Yes' && hasNid) {
-                return false; // User selected "Yes" (Missing), but NID exists
-            }
-            if (filterNid === 'No' && !hasNid) {
-                return false; // User selected "No" (Not missing), but NID doesn't exist
-            }
-        }
-
-        // Special User Filter
-        if (filterSpecial) {
-            var hasSpecial = clientNodeHtml.indexOf('Special User') !== -1;
-            if (filterSpecial === 'Yes' && !hasSpecial) {
-                return false;
-            }
-            if (filterSpecial === 'No' && hasSpecial) {
-                return false;
-            }
-        }
-
-        // Billing Status Filter
-        if (filterBilling) {
-            if (statusNodeText.indexOf(filterBilling) === -1) {
-                return false;
-            }
-        }
-
-        // Router Status Filter
-        if (filterRouter) {
-            if (statusNodeText.indexOf(filterRouter) === -1) {
-                return false;
-            }
-        }
-
-        // Date Expired Filter (Parse Billing Date)
-        if (filterDateFrom || filterDateTo) {
-            var cycleMatch = datesNodeText.match(/Bill:\s*(\d{4}-\d{2}-\d{2})/);
-            if (cycleMatch && cycleMatch[1]) {
-                var cycleDate = new Date(cycleMatch[1]);
-                if (filterDateFrom) {
-                    if (cycleDate < new Date(filterDateFrom)) return false;
-                }
-                if (filterDateTo) {
-                    if (cycleDate > new Date(filterDateTo)) return false;
-                }
-            } else {
-                return false; // No billing date found but filter active
-            }
-        }
-
-        return true;
     });
 
     $('#applyFilterBtn').on('click', function() {
