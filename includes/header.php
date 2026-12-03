@@ -125,5 +125,25 @@ $header_company_initials = strtoupper(substr($header_company_name, 0, 2));
             </div>
         </div>
     </header>
+    <script>
+    (function() {
+        var btn = document.getElementById('themeToggleBtn');
+        if (!btn) return;
+        function syncThemeUI(theme) {
+            var isDark = theme === 'dark';
+            btn.setAttribute('aria-checked', isDark ? 'true' : 'false');
+            var lbl = btn.querySelector('.theme-switch-label');
+            if (lbl) lbl.textContent = isDark ? 'Dark' : 'Light';
+        }
+        syncThemeUI(document.documentElement.getAttribute('data-bs-theme') || 'light');
+        btn.addEventListener('click', function() {
+            var cur = document.documentElement.getAttribute('data-bs-theme') === 'dark' ? 'dark' : 'light';
+            var next = cur === 'dark' ? 'light' : 'dark';
+            document.documentElement.setAttribute('data-bs-theme', next);
+            try { localStorage.setItem('billsoft_theme', next); } catch (e) {}
+            syncThemeUI(next);
+        });
+    })();
+    </script>
 
     <div class="main-container d-flex flex-grow-1" style="margin-top: 60px;">

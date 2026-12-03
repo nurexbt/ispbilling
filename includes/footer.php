@@ -156,7 +156,7 @@ if(isset($conn) && isset($_SESSION['employee_id']) && !empty($_SESSION['employee
 </div>
 
 <!-- Custom JS -->
-<script src="<?php echo isset($base_path) ? $base_path : ''; ?>assets/js/main.js"></script>
+<script src="<?php echo isset($base_path) ? $base_path : ''; ?>assets/js/main.js?v=<?php echo @filemtime(__DIR__ . '/../assets/js/main.js') ?: time(); ?>"></script>
 <script>
 $(document).ready(function() {
     $('#changePasswordForm').on('submit', function(e) {

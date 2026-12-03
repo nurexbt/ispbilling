@@ -46,28 +46,6 @@
             sidebar.classList.remove('show');
         });
     }
-
-    // Light / Dark Theme Toggle
-    function syncThemeSwitchUI(theme) {
-        var btn = document.getElementById('themeToggleBtn');
-        if (!btn) return;
-        var isDark = theme === 'dark';
-        btn.setAttribute('aria-checked', isDark ? 'true' : 'false');
-        var lbl = btn.querySelector('.theme-switch-label');
-        if (lbl) lbl.textContent = isDark ? 'Dark' : 'Light';
-    }
-    var curTheme = document.documentElement.getAttribute('data-bs-theme') || 'light';
-    syncThemeSwitchUI(curTheme);
-    var themeBtn = document.getElementById('themeToggleBtn');
-    if (themeBtn) {
-        themeBtn.addEventListener('click', function() {
-            var current = document.documentElement.getAttribute('data-bs-theme') === 'dark' ? 'dark' : 'light';
-            var next = current === 'dark' ? 'light' : 'dark';
-            document.documentElement.setAttribute('data-bs-theme', next);
-            try { localStorage.setItem('billsoft_theme', next); } catch (e) {}
-            syncThemeSwitchUI(next);
-        });
-    }
 </script>
 </body>
 </html>
