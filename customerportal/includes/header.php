@@ -29,6 +29,16 @@ $header_company_initials = strtoupper(substr($header_company_name, 0, 2));
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Customer Portal</title>
+    <script>
+    (function() {
+        try {
+            var t = localStorage.getItem('billsoft_theme') || 'light';
+            if (t === 'dark' || t === 'light') {
+                document.documentElement.setAttribute('data-bs-theme', t);
+            }
+        } catch (e) {}
+    })();
+    </script>
     
     <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -70,7 +80,15 @@ $header_company_initials = strtoupper(substr($header_company_name, 0, 2));
             </div>
         </div>
 
-        <div class="header-right d-flex align-items-center gap-4">
+        <div class="header-right d-flex align-items-center gap-3 gap-md-4">
+            <button type="button" id="themeToggleBtn" class="theme-switch-btn" role="switch" aria-checked="false" aria-label="Toggle dark mode" title="Switch Light / Dark theme">
+                <span class="theme-switch-track">
+                    <span class="theme-switch-icon sun"><i class="bi bi-sun-fill"></i></span>
+                    <span class="theme-switch-icon moon"><i class="bi bi-moon-stars-fill"></i></span>
+                    <span class="theme-switch-thumb"></span>
+                </span>
+                <span class="theme-switch-label d-none d-sm-inline">Light</span>
+            </button>
             <div class="dropdown d-none d-md-block">
                 <a href="#" class="header-user-btn d-flex align-items-center text-decoration-none bg-white" data-bs-toggle="dropdown" aria-expanded="false">
                     <div class="bg-primary text-white d-flex justify-content-center align-items-center fw-bold me-2 shadow-sm text-uppercase" style="width: 28px; height: 28px; border-radius: 0.5rem; font-size: 0.85rem;">

@@ -23,6 +23,16 @@ $header_company_initials = strtoupper(substr($header_company_name, 0, 2));
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="<?php echo htmlspecialchars(get_csrf_token()); ?>">
     <title>ISP Billing Software</title>
+    <script>
+    (function() {
+        try {
+            var t = localStorage.getItem('billsoft_theme') || 'light';
+            if (t === 'dark' || t === 'light') {
+                document.documentElement.setAttribute('data-bs-theme', t);
+            }
+        } catch (e) {}
+    })();
+    </script>
     
     <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -74,14 +84,19 @@ $header_company_initials = strtoupper(substr($header_company_name, 0, 2));
             <small class="text-slate-500 ms-md-0 ms-5 d-none d-md-block" style="font-size: 0.75rem;"><?php echo isset($page_subtitle) ? $page_subtitle : 'Real-time system overview'; ?></small>
         </div>
 
-        <div class="header-right d-flex align-items-center gap-4">
+        <div class="header-right d-flex align-items-center gap-3 gap-md-4">
             
-            <!-- Live Badge & Timer -->
-            <div class="d-none d-md-flex align-items-center gap-2">
-                <div class="live-badge border border-success-subtle">
-                    <span class="live-dot"></span> Live
-                </div>
-                <span class="text-slate-500 fw-medium font-monospace" style="font-size: 0.8rem;" id="header-time">02:05:45</span>
+            <!-- Light / Dark Switch & Timer -->
+            <div class="d-flex align-items-center gap-2">
+                <button type="button" id="themeToggleBtn" class="theme-switch-btn" role="switch" aria-checked="false" aria-label="Toggle dark mode" title="Switch Light / Dark theme">
+                    <span class="theme-switch-track">
+                        <span class="theme-switch-icon sun"><i class="bi bi-sun-fill"></i></span>
+                        <span class="theme-switch-icon moon"><i class="bi bi-moon-stars-fill"></i></span>
+                        <span class="theme-switch-thumb"></span>
+                    </span>
+                    <span class="theme-switch-label d-none d-sm-inline">Light</span>
+                </button>
+                <span class="text-slate-500 fw-medium font-monospace d-none d-md-inline" style="font-size: 0.8rem;" id="header-time">02:05:45</span>
             </div>
 
             <!-- Notifications -->

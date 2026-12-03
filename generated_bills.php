@@ -396,7 +396,7 @@ $stmt->close();
             <div class="d-flex align-items-center gap-2">
                 <i class="bi bi-list-columns-reverse text-primary fs-5"></i>
                 <h5 class="card-title fw-bold text-slate-800 mb-0">Bills for <?= htmlspecialchars($selected_month_label) ?></h5>
-                <span class="badge border border-slate-200 ms-2" id="tableRowCountBadge" style="font-size: 11px; font-weight: 600; color: #475569 !important; background-color: #f1f5f9 !important;">
+                <span class="badge border border-slate-200 ms-2" id="tableRowCountBadge" style="font-size: 11px; font-weight: 600; color: #475569; background-color: #f1f5f9;">
                     <?= number_format(count($invoices)) ?> records
                 </span>
             </div>
@@ -468,7 +468,7 @@ $stmt->close();
                                     </div>
                                     <div class="d-flex align-items-center gap-1 mt-1">
                                         <?php if (!empty($inv['customer_username'])): ?>
-                                        <span class="badge border border-slate-200" style="font-size: 11px; font-family: monospace; font-weight: 600; color: #1e293b !important; background-color: #f1f5f9 !important;">
+                                        <span class="badge border border-slate-200" style="font-size: 11px; font-family: monospace; font-weight: 600; color: #1e293b; background-color: #f1f5f9;">
                                             <i class="bi bi-person me-1 text-primary"></i><?= htmlspecialchars($inv['customer_username']) ?>
                                         </span>
                                         <?php endif; ?>
@@ -492,7 +492,7 @@ $stmt->close();
                                     <?php endif; ?>
                                 </td>
                                 <td>
-                                    <span class="badge border border-slate-200" style="font-size: 11px; font-weight: 600; color: #334155 !important; background-color: #f8fafc !important;">
+                                    <span class="badge border border-slate-200" style="font-size: 11px; font-weight: 600; color: #334155; background-color: #f8fafc;">
                                         <i class="bi bi-calendar3 me-1 text-slate-400"></i><?= htmlspecialchars($m_disp) ?>
                                     </span>
                                 </td>
@@ -606,23 +606,6 @@ $stmt->close();
     .text-purple { color: #9333ea !important; }
     .border-purple-subtle { border-color: #e9d5ff !important; }
     #generatedBillsTable_wrapper .row:first-child { display: none !important; }
-
-    /* Fix slate colors and badge text visibility */
-    .text-slate-900 { color: #0f172a !important; }
-    .text-slate-800 { color: #1e293b !important; }
-    .text-slate-700 { color: #334155 !important; }
-    .text-slate-600 { color: #475569 !important; }
-    .text-slate-500 { color: #64748b !important; }
-    .text-slate-400 { color: #94a3b8 !important; }
-    .bg-slate-100 { background-color: #f1f5f9 !important; }
-    .border-slate-200 { border-color: #e2e8f0 !important; }
-
-    /* Ensure badges with light or slate backgrounds have dark, crisp, visible text */
-    .badge.bg-light,
-    .badge.bg-slate-100 {
-        color: #334155 !important;
-        background-color: #f1f5f9 !important;
-    }
 </style>
 
 <script>
