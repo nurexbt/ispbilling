@@ -61,6 +61,19 @@ try {
     $description = isset($_POST['description']) ? strip_tags($_POST['description'], '<p><br><b><strong><i><em><u><ul><ol><li><a>') : null;
     $category_id = isset($_POST['category_id']) && $_POST['category_id'] !== '' ? intval($_POST['category_id']) : null;
 
+    if ($category_id !== null && $category_id > 0) {
+        $cat_stmt = $conn->prepare("SELECT name FROM ticket_category_tbl WHERE id = ? LIMIT 1");
+        if ($cat_stmt) {
+            $cat_stmt->bind_param("i", $category_id);
+            $cat_stmt->execute();
+            $cat_res = $cat_stmt->get_result();
+            if ($cat_row = $cat_res->fetch_assoc()) {
+                $title = trim($cat_row['name']);
+            }
+            $cat_stmt->close();
+        }
+    }
+
     if ($title !== null && $title !== '') {
         $stmt = $conn->prepare("UPDATE support_ticket_tbl SET title = ?, category_id = ?, description = ?, status = ?, priority = ? WHERE id = ?");
         $stmt->bind_param("sisssi", $title, $category_id, $description, $status, $priority, $ticket_id);

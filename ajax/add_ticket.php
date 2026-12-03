@@ -24,8 +24,30 @@ $priority = $_POST['priority'] ?? 'Medium';
 $status = $_POST['status'] ?? 'Pending';
 $created_by = $_SESSION['username'] ?? 'System';
 
-if (empty($title) || empty(trim(strip_tags($description)))) {
-    echo json_encode(['status' => 'error', 'message' => 'Title and description are required.']);
+if (empty($category_id) || $category_id <= 0) {
+    echo json_encode(['status' => 'error', 'message' => 'Category is required.']);
+    exit();
+}
+
+// Fetch Category Name so category works as ticket title
+$cat_stmt = $conn->prepare("SELECT name FROM ticket_category_tbl WHERE id = ? LIMIT 1");
+if ($cat_stmt) {
+    $cat_stmt->bind_param("i", $category_id);
+    $cat_stmt->execute();
+    $cat_res = $cat_stmt->get_result();
+    if ($cat_row = $cat_res->fetch_assoc()) {
+        $title = trim($cat_row['name']);
+    }
+    $cat_stmt->close();
+}
+
+if (empty($title)) {
+    echo json_encode(['status' => 'error', 'message' => 'Selected category not found.']);
+    exit();
+}
+
+if (empty(trim(strip_tags($description)))) {
+    echo json_encode(['status' => 'error', 'message' => 'Description is required.']);
     exit();
 }
 

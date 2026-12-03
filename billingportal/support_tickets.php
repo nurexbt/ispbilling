@@ -86,7 +86,7 @@ while ($row = $res_cat->fetch_assoc()) {
 
 // Fetch Customers for dropdown
 $customers = [];
-$res_cust = $conn->query("SELECT id, username, name FROM customer_tbl ORDER BY name ASC");
+$res_cust = $conn->query("SELECT id, username, name FROM customer_tbl ORDER BY username ASC, name ASC");
 if ($res_cust) {
     while ($row = $res_cust->fetch_assoc()) {
         $customers[] = $row;
@@ -129,15 +129,19 @@ if ($res_att) {
 /* Select2 Custom Styles */
 .select2-container--bootstrap-5 .select2-selection {
     border: 1px solid #e2e8f0;
-    border-radius: 0.5rem;
-    box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
-    min-height: 38px;
+    border-radius: 10px !important;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+    min-height: 40px !important;
+    height: 40px !important;
+    display: flex !important;
+    align-items: center !important;
     padding: 0.375rem 0.75rem;
 }
 .select2-container--bootstrap-5 .select2-selection--single .select2-selection__rendered {
-    font-size: 14px;
+    font-size: 13.5px;
     color: #334155;
     padding: 0;
+    line-height: 1.4;
 }
 </style>
 
@@ -253,8 +257,7 @@ if ($res_att) {
             <table id="dataTable" class="table table-hover align-middle mb-0" style="border-collapse: collapse; min-width: 800px;">
                 <thead style="background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%); position: sticky; top: 0; z-index: 1;">
                     <tr>
-                        <th class="border-0 text-slate-600 fw-bold" style="font-size: 11px; padding: 12px 16px;">Category</th>
-                        <th class="border-0 text-slate-600 fw-bold" style="font-size: 11px; padding: 12px 16px;">Title</th>
+                        <th class="border-0 text-slate-600 fw-bold" style="font-size: 11px; padding: 12px 16px;">Ticket / Category</th>
                         <th class="border-0 text-slate-600 fw-bold" style="font-size: 11px; padding: 12px 16px;">Client</th>
                         <th class="border-0 text-slate-600 fw-bold" style="font-size: 11px; padding: 12px 16px;">Status/Priority</th>
                         <th class="border-0 text-slate-600 fw-bold" style="font-size: 11px; padding: 12px 16px;">Attachments</th>
@@ -278,29 +281,31 @@ if ($res_att) {
                             if ($ticket['priority'] == 'Medium') $priority_color = 'text-warning';
                             if ($ticket['priority'] == 'High') $priority_color = 'text-danger';
                             if ($ticket['priority'] == 'Urgent') $priority_color = 'text-danger fw-bold';
+                            $ticket_display_title = !empty($ticket['category_name']) ? $ticket['category_name'] : $ticket['title'];
                         ?>
                         <tr>
-                            <!-- Category -->
+                            <!-- Ticket / Category -->
                             <td style="padding: 12px 16px; vertical-align: top;">
-                                <span class="badge bg-light text-slate-600 border border-slate-200 shadow-sm" style="font-size: 11px; border-radius: 6px;">
-                                    <i class="bi bi-tag-fill text-slate-400 me-1"></i> <?= htmlspecialchars($ticket['category_name'] ?? 'Uncategorized') ?>
-                                </span>
-                            </td>
-
-                            <!-- Title -->
-                            <td style="padding: 12px 16px; vertical-align: top;">
-                                <div class="text-slate-800 fw-bold mb-1" style="font-size: 13px;">#<?= str_pad($ticket['id'], 4, '0', STR_PAD_LEFT) ?> - <?= htmlspecialchars($ticket['title']) ?></div>
-                                <div class="text-slate-500 text-truncate" style="font-size: 11px; max-width: 200px;" title="<?= htmlspecialchars(strip_tags($ticket['description'])) ?>">
+                                <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
+                                    <span class="badge bg-light text-slate-700 border border-slate-200 font-monospace" style="font-size: 11px;">#<?= str_pad($ticket['id'], 4, '0', STR_PAD_LEFT) ?></span>
+                                    <span class="text-slate-800 fw-bold" style="font-size: 13px;">
+                                        <i class="bi bi-tag-fill text-primary me-1" style="font-size: 11px;"></i><?= htmlspecialchars($ticket_display_title) ?>
+                                    </span>
+                                </div>
+                                <div class="text-slate-500 text-truncate" style="font-size: 11px; max-width: 240px;" title="<?= htmlspecialchars(strip_tags($ticket['description'])) ?>">
                                     <?= strip_tags($ticket['description']) ?>
                                 </div>
                             </td>
 
                             <!-- Client -->
                             <td style="padding: 12px 16px; vertical-align: top;">
-                                <?php if (!empty($ticket['customer_name'])): ?>
+                                <?php if (!empty($ticket['customer_id']) && !empty($ticket['customer_name'])): ?>
                                 <div class="text-primary fw-semibold" style="font-size: 12px;">
                                     <i class="bi bi-person-badge"></i> <?= htmlspecialchars($ticket['customer_username']) ?>-<?= htmlspecialchars($ticket['customer_name']) ?>
                                 </div>
+                                <button type="button" class="btn btn-sm btn-outline-info mt-1 px-2 py-0 shadow-sm view-customer-info-btn" data-customer-id="<?= intval($ticket['customer_id']) ?>" style="font-size: 10.5px; border-radius: 6px; font-weight: 500;">
+                                    <i class="bi bi-person-vcard me-1"></i>Customer Info
+                                </button>
                                 <?php else: ?>
                                 <span class="text-slate-400" style="font-size: 11px;">-</span>
                                 <?php endif; ?>
@@ -348,7 +353,8 @@ if ($res_att) {
                                 <?php if ($ticket['status'] == 'Completed'): ?>
                                 <button class="btn btn-sm btn-light border-slate-200 text-primary shadow-sm rounded px-2 update-ticket-btn w-100" 
                                     data-id="<?= $ticket['id'] ?>"
-                                    data-title="<?= htmlspecialchars($ticket['title']) ?>"
+                                    data-title="<?= htmlspecialchars($ticket_display_title) ?>"
+                                    data-customer-id="<?= intval($ticket['customer_id'] ?? 0) ?>"
                                     data-customer-username="<?= htmlspecialchars($ticket['customer_username'] ?? '') ?>"
                                     data-category="<?= htmlspecialchars($ticket['category_name'] ?? 'Uncategorized') ?>"
                                     data-status="<?= htmlspecialchars($ticket['status']) ?>"
@@ -360,7 +366,8 @@ if ($res_att) {
                                 <?php else: ?>
                                 <button class="btn btn-sm btn-light border-slate-200 text-primary shadow-sm rounded px-2 update-ticket-btn w-100" 
                                     data-id="<?= $ticket['id'] ?>"
-                                    data-title="<?= htmlspecialchars($ticket['title']) ?>"
+                                    data-title="<?= htmlspecialchars($ticket_display_title) ?>"
+                                    data-customer-id="<?= intval($ticket['customer_id'] ?? 0) ?>"
                                     data-customer-username="<?= htmlspecialchars($ticket['customer_username'] ?? '') ?>"
                                     data-category="<?= htmlspecialchars($ticket['category_name'] ?? 'Uncategorized') ?>"
                                     data-status="<?= htmlspecialchars($ticket['status']) ?>"
@@ -392,8 +399,8 @@ if ($res_att) {
         <div class="modal-content border-0 shadow-lg" style="border-radius: 16px; overflow: hidden;">
             <div class="modal-header border-bottom-0 pb-3 pt-4 px-4" style="background: linear-gradient(135deg, #6366f1 0%, #a855f7 50%, #ec4899 100%);">
                 <div class="d-flex align-items-center w-100">
-                    <div class="bg-white bg-opacity-25 rounded-circle d-flex justify-content-center align-items-center shadow-sm me-3" style="width: 52px; height: 52px; backdrop-filter: blur(4px);">
-                        <i class="bi bi-ticket-plus text-white fs-3"></i>
+                    <div class="bg-white bg-opacity-25 rounded-circle d-flex justify-content-center align-items-center shadow-sm me-3 flex-shrink-0" style="width: 52px; height: 52px; backdrop-filter: blur(4px);">
+                        <i class="bi bi-ticket-detailed-fill text-white fs-3"></i>
                     </div>
                     <div>
                         <h5 class="modal-title fw-bold text-white mb-0" id="addTicketModalLabel" style="font-size: 20px;">New Support Ticket</h5>
@@ -404,39 +411,34 @@ if ($res_att) {
             </div>
             <div class="modal-body p-4 bg-white">
                 <form id="addTicketForm">
-                    <div class="row g-3 mb-3">
-                        <div class="col-12">
-                            <label class="form-label text-slate-700 fw-semibold" style="font-size: 13px;">Ticket Title <span class="text-danger">*</span></label>
-                            <div class="input-group input-group-sm rounded-3 shadow-sm border border-slate-200 overflow-hidden">
-                                <span class="input-group-text bg-light border-0 text-slate-500 px-3"><i class="bi bi-fonts"></i></span>
-                                <input type="text" name="title" class="form-control border-0 shadow-none py-2" required placeholder="E.g. Router not connecting" style="font-size: 14px;">
-                            </div>
-                        </div>
-                    </div>
-
                     <div class="row g-3 mb-3 align-items-end">
-                        <div class="col-md-3">
-                            <div class="d-flex align-items-center bg-light p-2 rounded-3 border border-slate-100" style="min-height: 42px;">
-                                <div class="form-check form-switch ms-2 mb-0">
-                                    <input class="form-check-input" type="checkbox" id="isClientComplain" style="cursor: pointer;">
-                                    <label class="form-check-label text-slate-700 fw-semibold ms-2" for="isClientComplain" style="font-size: 12px; cursor: pointer; margin-top: 2px;">Client Complaint?</label>
+                        <div class="col-md-4">
+                            <div class="d-flex align-items-center bg-light px-3 py-2 rounded-3 border border-slate-100" style="min-height: 42px;">
+                                <div class="form-check form-switch mb-0 d-flex align-items-center gap-2">
+                                    <input class="form-check-input mt-0" type="checkbox" id="isClientComplain" style="cursor: pointer; flex-shrink: 0;">
+                                    <label class="form-check-label text-slate-700 fw-semibold text-nowrap mb-0" for="isClientComplain" style="font-size: 12px; cursor: pointer;">Client Complaint?</label>
                                 </div>
                             </div>
                         </div>
-                        <div class="col-md-5" id="clientSelectWrapper" style="display: none;">
-                            <label class="form-label text-slate-700 fw-semibold" style="font-size: 13px;">Select Client</label>
-                            <select name="customer_id" id="clientSelect" class="form-select" data-placeholder="Search and select client...">
+                        <div class="col-md-4" id="clientSelectWrapper" style="display: none;">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <label class="form-label text-slate-700 fw-semibold mb-0" style="font-size: 13px;">Select Client <span class="text-danger">*</span></label>
+                                <button type="button" class="btn btn-sm btn-outline-info px-2 py-0 view-customer-info-btn" id="addTicketViewCustomerBtn" data-customer-id="0" style="font-size: 11px; border-radius: 6px; display: none;">
+                                    <i class="bi bi-person-vcard me-1"></i>Customer Info
+                                </button>
+                            </div>
+                            <select name="customer_id" id="clientSelect" class="form-select" data-placeholder="Search PPPoE username...">
                                 <option value=""></option>
                                 <?php foreach ($customers as $cust): ?>
-                                <option value="<?= $cust['id'] ?>"><?= htmlspecialchars($cust['name']) ?> (<?= htmlspecialchars($cust['username']) ?>)</option>
+                                <option value="<?= $cust['id'] ?>"><?= htmlspecialchars(!empty($cust['username']) ? $cust['username'] : $cust['name']) ?></option>
                                 <?php endforeach; ?>
                             </select>
                         </div>
-                        <div class="col-md-4" id="categoryWrapper">
-                            <label class="form-label text-slate-700 fw-semibold" style="font-size: 13px;">Category</label>
+                        <div class="col-md-8" id="categoryWrapper">
+                            <label class="form-label text-slate-700 fw-semibold" style="font-size: 13px;">Category <span class="text-danger">*</span></label>
                             <div class="input-group input-group-sm rounded-3 shadow-sm border border-slate-200 overflow-hidden">
                                 <span class="input-group-text bg-light border-0 text-slate-500 px-3"><i class="bi bi-tags"></i></span>
-                                <select name="category_id" class="form-select border-0 shadow-none py-2" style="font-size: 14px;">
+                                <select name="category_id" id="categorySelect" class="form-select border-0 shadow-none py-2" required style="font-size: 14px;">
                                     <option value="">Select Category...</option>
                                     <?php foreach ($categories as $cat): ?>
                                     <option value="<?= $cat['id'] ?>"><?= htmlspecialchars($cat['name']) ?></option>
@@ -445,40 +447,39 @@ if ($res_att) {
                             </div>
                         </div>
                     </div>
-                    <div class="row g-3">
-                        <div class="col-md-6 mb-3">
-                            <label class="form-label text-slate-700 fw-semibold" style="font-size: 13px;">Status</label>
-                            <div class="input-group input-group-sm rounded-3 shadow-sm border border-slate-200 overflow-hidden">
-                                <span class="input-group-text bg-light border-0 text-slate-500 px-3"><i class="bi bi-arrow-repeat"></i></span>
-                                <select name="status" id="statusSelect" class="form-select border-0 shadow-none py-2" style="font-size: 14px;">
-                                    <option value="Pending" data-color="#64748b" data-bg="#f1f5f9">Pending</option>
-                                    <option value="In Progress" data-color="#0284c7" data-bg="#e0f2fe">In Progress</option>
-                                    <option value="Review" data-color="#d97706" data-bg="#fef3c7">Review</option>
-                                    <option value="Completed" data-color="#16a34a" data-bg="#dcfce7">Completed</option>
-                                    <option value="Cancelled" data-color="#dc2626" data-bg="#fee2e2">Cancelled</option>
-                                </select>
-                            </div>
+                    <div class="row g-3 mb-3 align-items-end">
+                        <div class="col-md-4">
+                            <label class="form-label text-slate-700 fw-semibold mb-1.5" style="font-size: 13px;"><i class="bi bi-arrow-repeat text-primary me-1"></i>Status</label>
+                            <select name="status" id="statusSelect" class="form-select shadow-sm" style="font-size: 13.5px;">
+                                <option value="Pending" data-color="#64748b" data-bg="#f1f5f9">Pending</option>
+                                <option value="In Progress" data-color="#0284c7" data-bg="#e0f2fe">In Progress</option>
+                                <option value="Review" data-color="#d97706" data-bg="#fef3c7">Review</option>
+                                <option value="Completed" data-color="#16a34a" data-bg="#dcfce7">Completed</option>
+                                <option value="Cancelled" data-color="#dc2626" data-bg="#fee2e2">Cancelled</option>
+                            </select>
                         </div>
-                        <div class="col-md-6 mb-3">
-                            <label class="form-label text-slate-700 fw-semibold" style="font-size: 13px;">Priority</label>
-                            <div class="input-group input-group-sm rounded-3 shadow-sm border border-slate-200 overflow-hidden">
-                                <span class="input-group-text bg-light border-0 text-slate-500 px-3"><i class="bi bi-flag"></i></span>
-                                <select name="priority" id="prioritySelect" class="form-select border-0 shadow-none py-2" style="font-size: 14px;">
-                                    <option value="Low" data-color="#16a34a" data-bg="#dcfce7">Low</option>
-                                    <option value="Medium" selected data-color="#d97706" data-bg="#fef3c7">Medium</option>
-                                    <option value="High" data-color="#ea580c" data-bg="#ffedd5">High</option>
-                                    <option value="Urgent" data-color="#dc2626" data-bg="#fee2e2">Urgent</option>
-                                </select>
-                            </div>
+                        <div class="col-md-4">
+                            <label class="form-label text-slate-700 fw-semibold mb-1.5" style="font-size: 13px;"><i class="bi bi-flag-fill text-warning me-1"></i>Priority</label>
+                            <select name="priority" id="prioritySelect" class="form-select shadow-sm" style="font-size: 13.5px;">
+                                <option value="Low" data-color="#16a34a" data-bg="#dcfce7">Low</option>
+                                <option value="Medium" selected data-color="#d97706" data-bg="#fef3c7">Medium</option>
+                                <option value="High" data-color="#ea580c" data-bg="#ffedd5">High</option>
+                                <option value="Urgent" data-color="#dc2626" data-bg="#fee2e2">Urgent</option>
+                            </select>
                         </div>
-                    </div>
-                    <div class="mb-4">
-                        <label class="form-label text-slate-700 fw-semibold" style="font-size: 13px;">Attachments</label>
-                        <div class="input-group input-group-sm rounded-3 shadow-sm border border-slate-200 overflow-hidden">
-                            <span class="input-group-text bg-light border-0 text-slate-500 px-3"><i class="bi bi-paperclip"></i></span>
-                            <input type="file" name="attachments[]" id="ticketAttachments" class="form-control border-0 shadow-none py-2" style="font-size: 14px;" multiple>
+                        <div class="col-md-4">
+                            <label class="form-label text-slate-700 fw-semibold d-flex justify-content-between align-items-center mb-1.5" style="font-size: 13px;">
+                                <span><i class="bi bi-paperclip text-primary me-1"></i>Attachments</span>
+                                <span class="text-slate-400 fw-normal" style="font-size: 10.5px;">Max 10 MB</span>
+                            </label>
+                            <input type="file" name="attachments[]" id="ticketAttachments" class="d-none" multiple>
+                            <label for="ticketAttachments" class="d-flex align-items-center gap-2 border border-slate-200 bg-white shadow-sm px-2.5 w-100 mb-0" style="height: 40px; border-radius: 10px; cursor: pointer; transition: border-color 0.2s;" onmouseover="this.style.borderColor='#6366f1'" onmouseout="this.style.borderColor='#e2e8f0'">
+                                <span class="badge bg-primary bg-opacity-10 text-primary px-2 py-1 rounded-2 flex-shrink-0 fw-semibold" style="font-size: 11px;">
+                                    <i class="bi bi-cloud-arrow-up me-1"></i>Choose
+                                </span>
+                                <span id="attachmentFileLabel" class="text-slate-500 text-truncate" style="font-size: 12.5px;">No file chosen</span>
+                            </label>
                         </div>
-                        <div class="form-text text-slate-500" style="font-size: 11px;"><i class="bi bi-info-circle me-1"></i>Max 10 MB per file.</div>
                     </div>
                     <div class="mb-4">
                         <label class="form-label text-slate-700 fw-semibold" style="font-size: 13px;">Description <span class="text-danger">*</span></label>
@@ -510,10 +511,13 @@ if ($res_att) {
                             <p class="text-white text-opacity-75 mb-0" id="updateTicketDisplayCategory" style="font-size: 12px;">Category</p>
                         </div>
                     </div>
-                    <div class="position-absolute top-50 start-50 translate-middle text-center w-100" style="pointer-events: none; z-index: 1;">
-                        <span id="updateTicketCustomerUsername" class="badge bg-white text-primary fw-bold px-3 py-2 shadow-sm" style="font-size: 14px; display: none;"></span>
+                    <div class="d-flex align-items-center justify-content-center gap-2 ms-auto me-3" style="z-index: 2;">
+                        <span id="updateTicketCustomerUsername" class="badge bg-white text-primary fw-bold px-3 py-2 shadow-sm" style="font-size: 13px; display: none;"></span>
+                        <button type="button" class="btn btn-sm btn-warning fw-bold px-3 py-1 shadow-sm view-customer-info-btn" id="updateTicketCustomerInfoBtn" data-customer-id="0" style="font-size: 12px; border-radius: 8px; display: none;">
+                            <i class="bi bi-person-vcard me-1"></i>Customer Info
+                        </button>
                     </div>
-                    <button type="button" class="btn-close shadow-none ms-auto mb-auto" data-bs-dismiss="modal" aria-label="Close" style="background-color: rgba(255,255,255,0.8); border-radius: 50%; padding: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); z-index: 2;"></button>
+                    <button type="button" class="btn-close shadow-none mb-auto" data-bs-dismiss="modal" aria-label="Close" style="background-color: rgba(255,255,255,0.8); border-radius: 50%; padding: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); z-index: 2;"></button>
                 </div>
             </div>
             <div class="modal-body p-0 bg-light">
@@ -725,17 +729,48 @@ $(document).ready(function() {
     // Toggle Client Select
     $('#isClientComplain').on('change', function() {
         if ($(this).is(':checked')) {
+            $('#categoryWrapper').removeClass('col-md-8').addClass('col-md-4');
             $('#clientSelectWrapper').slideDown(200);
             $('select[name="customer_id"]').prop('required', true);
         } else {
-            $('#clientSelectWrapper').slideUp(200);
-            $('select[name="customer_id"]').prop('required', false).val('');
+            $('#clientSelectWrapper').slideUp(200, function() {
+                $('#categoryWrapper').removeClass('col-md-4').addClass('col-md-8');
+            });
+            $('select[name="customer_id"]').prop('required', false).val('').trigger('change');
+            $('#addTicketViewCustomerBtn').hide().attr('data-customer-id', '0');
+        }
+    });
+
+    // Show/hide quick Customer Info button when client is picked in Add Ticket modal
+    $('#clientSelect').on('change', function() {
+        var cid = parseInt($(this).val() || 0, 10);
+        if (cid > 0) {
+            $('#addTicketViewCustomerBtn').attr('data-customer-id', cid).show();
+        } else {
+            $('#addTicketViewCustomerBtn').attr('data-customer-id', '0').hide();
+        }
+    });
+
+    // Update smart attachment label when files selected
+    $('#ticketAttachments').on('change', function() {
+        var files = this.files;
+        if (!files || files.length === 0) {
+            $('#attachmentFileLabel').text('No file chosen').removeClass('text-slate-800 fw-semibold').addClass('text-slate-500');
+        } else if (files.length === 1) {
+            $('#attachmentFileLabel').text(files[0].name).removeClass('text-slate-500').addClass('text-slate-800 fw-semibold');
+        } else {
+            $('#attachmentFileLabel').text(files.length + ' files selected').removeClass('text-slate-500').addClass('text-slate-800 fw-semibold');
         }
     });
 
     // Add Ticket
     $('#addTicketForm').on('submit', function(e) {
         e.preventDefault();
+        if (!$('#categorySelect').val()) {
+            alert('Please select a category.');
+            $('#categorySelect').focus();
+            return;
+        }
         var btn = $('#addTicketSubmitBtn');
         btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm"></span> Creating...');
         
@@ -753,20 +788,21 @@ $(document).ready(function() {
                     location.reload();
                 } else {
                     alert(res.message);
-                    btn.prop('disabled', false).html('<i class="bi bi-save me-1"></i> Create Ticket');
+                    btn.prop('disabled', false).html('<i class="bi bi-send-plus-fill me-2"></i> Submit Ticket');
                 }
             },
             error: function() {
                 alert('An error occurred.');
-                btn.prop('disabled', false).html('<i class="bi bi-save me-1"></i> Create Ticket');
+                btn.prop('disabled', false).html('<i class="bi bi-send-plus-fill me-2"></i> Submit Ticket');
             }
         });
     });
 
     // Populate Update Modal
-    $('.update-ticket-btn').on('click', function() {
+    $(document).on('click', '.update-ticket-btn', function() {
         var id = $(this).data('id');
         var title = $(this).data('title');
+        var customerId = parseInt($(this).attr('data-customer-id') || 0, 10);
         var customerUsername = $(this).data('customer-username');
         var category = $(this).data('category');
         var status = $(this).data('status');
@@ -777,6 +813,12 @@ $(document).ready(function() {
             $('#updateTicketCustomerUsername').text('@' + customerUsername).show();
         } else {
             $('#updateTicketCustomerUsername').hide();
+        }
+
+        if (customerId > 0) {
+            $('#updateTicketCustomerInfoBtn').attr('data-customer-id', customerId).show();
+        } else {
+            $('#updateTicketCustomerInfoBtn').attr('data-customer-id', '0').hide();
         }
         
         $('#updateTicketDisplayCategory').text(category);
@@ -903,7 +945,7 @@ $(document).ready(function() {
     });
 
     // Handle Attachments Modal
-    $('.view-attachments-btn').on('click', function() {
+    $(document).on('click', '.view-attachments-btn', function() {
         var attachments = $(this).data('attachments');
         var html = '';
         
@@ -957,5 +999,6 @@ $(document).ready(function() {
 
 });
 </script>
+<?php include '../includes/ticket_customer_info_modal.php'; ?>
 </body>
 </html>

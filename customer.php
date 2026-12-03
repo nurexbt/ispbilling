@@ -1233,6 +1233,9 @@ $disabled_clients = intval($stats['disabled_customers'] ?? 0);
             </div>
         </div>
         <div class="d-flex align-items-center gap-2">
+            <button type="button" class="btn btn-sm btn-outline-info text-white border-info fw-semibold shadow-sm px-2.5 d-flex align-items-center gap-1 view-customer-info-btn" id="ctmCustomerInfoBtn" data-customer-id="0" style="font-size: 11.5px; border-radius: 6px;">
+                <i class="bi bi-person-vcard"></i> <span>Customer Info</span>
+            </button>
             <button type="button" class="btn btn-sm btn-warning fw-semibold shadow-sm px-3 d-flex align-items-center gap-1" id="ctmNewTicketToggleBtn" style="font-size: 12px; border-radius: 6px;">
                 <i class="bi bi-plus-lg"></i> <span>New Ticket</span>
             </button>
@@ -1256,14 +1259,10 @@ $disabled_clients = intval($stats['disabled_customers'] ?? 0);
                       <input type="hidden" name="customer_id" id="ctmCustomerId" value="0">
                       
                       <div class="row g-2 mb-2">
-                          <div class="col-md-7">
-                              <label class="form-label text-slate-600 mb-1" style="font-size: 11px; font-weight: 600;">Title / Subject <span class="text-danger">*</span></label>
-                              <input type="text" name="title" id="ctmTicketTitle" class="form-control form-control-sm border-slate-200" placeholder="e.g. Optical wire issue / Low speed / Router config" required style="font-size: 12px;">
-                          </div>
-                          <div class="col-md-5">
-                              <label class="form-label text-slate-600 mb-1" style="font-size: 11px; font-weight: 600;">Category</label>
-                              <select name="category_id" id="ctmTicketCategory" class="form-select form-select-sm border-slate-200" style="font-size: 12px;">
-                                  <option value="">General Issue</option>
+                          <div class="col-12">
+                              <label class="form-label text-slate-600 mb-1" style="font-size: 11px; font-weight: 600;">Category (Ticket Title) <span class="text-danger">*</span></label>
+                              <select name="category_id" id="ctmTicketCategory" class="form-select form-select-sm border-slate-200" required style="font-size: 12px;">
+                                  <option value="">Select Category...</option>
                               </select>
                           </div>
                       </div>
@@ -2977,7 +2976,7 @@ $(document).ready(function() {
 
                     customerTicketCategories = res.categories || [];
                     let catSelect = $('#ctmTicketCategory');
-                    catSelect.empty().append('<option value="">General Issue</option>');
+                    catSelect.empty().append('<option value="">Select Category...</option>');
                     customerTicketCategories.forEach(function(c) {
                         catSelect.append(`<option value="${c.id}">${escapeHtml(c.name)}</option>`);
                     });
@@ -2992,9 +2991,7 @@ $(document).ready(function() {
                             const borderCol = getStatusBorderColor(t.status);
                             const statusBadge = getStatusBadge(t.status);
                             const priorityBadge = getPriorityBadge(t.priority);
-                            const categoryBadge = t.category_name 
-                                ? `<span class="badge bg-light text-slate-700 border border-slate-200" style="font-size: 10px;"><i class="bi bi-tag-fill text-slate-400 me-1"></i>${escapeHtml(t.category_name)}</span>` 
-                                : '';
+                            const displayTitle = t.category_name || t.title || 'Ticket';
                             const replyCount = parseInt(t.reply_count || 0);
 
                             const cardHtml = `
@@ -3004,8 +3001,7 @@ $(document).ready(function() {
                                             <div>
                                                 <div class="d-flex align-items-center gap-1.5 flex-wrap">
                                                     <span class="badge fw-bold font-monospace" style="font-size: 11px; background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1;">#${String(t.id).padStart(4, '0')}</span>
-                                                    <span class="fw-bold text-slate-800" style="font-size: 13px;">${escapeHtml(t.title)}</span>
-                                                    ${categoryBadge}
+                                                    <span class="fw-bold text-slate-800" style="font-size: 13px;"><i class="bi bi-tag-fill text-primary me-1" style="font-size: 11px;"></i>${escapeHtml(displayTitle)}</span>
                                                 </div>
                                                 <div class="text-slate-400 mt-1" style="font-size: 11px;">
                                                     <i class="bi bi-clock me-1"></i>${escapeHtml(t.created_at_formatted || t.created_at)} 
@@ -3078,6 +3074,7 @@ $(document).ready(function() {
         const custUsername = $(this).data('username') || '';
 
         $('#ctmCustomerId').val(currentTicketCustomerId);
+        $('#ctmCustomerInfoBtn').attr('data-customer-id', currentTicketCustomerId);
         $('#ctmCustomerName').text(custName);
         $('#ctmCustomerUsername').text(custUsername ? '@' + custUsername : '');
 
@@ -3091,7 +3088,6 @@ $(document).ready(function() {
 
     function resetTicketForm() {
         $('#ctmTicketId').val('0');
-        $('#ctmTicketTitle').val('');
         $('#ctmTicketCategory').val('');
         $('#ctmTicketPriority').val('Medium');
         $('#ctmTicketStatus').val('Pending');
@@ -3109,7 +3105,7 @@ $(document).ready(function() {
             resetTicketForm();
             $('#ctmTicketFormCard').slideDown(200);
             $('#ctmNewTicketToggleBtn').html('<i class="bi bi-x-lg"></i> <span>Close Form</span>');
-            $('#ctmTicketTitle').focus();
+            $('#ctmTicketCategory').focus();
         }
     });
 
@@ -3123,14 +3119,12 @@ $(document).ready(function() {
     // Click Edit Ticket on Card
     $(document).on('click', '.ctm-edit-ticket-btn', function() {
         const id = $(this).data('id');
-        const title = $(this).data('title');
         const categoryId = $(this).data('category-id');
         const priority = $(this).data('priority');
         const status = $(this).data('status');
         const description = $(this).data('description');
 
         $('#ctmTicketId').val(id);
-        $('#ctmTicketTitle').val(title);
         $('#ctmTicketCategory').val(categoryId);
         $('#ctmTicketPriority').val(priority);
         $('#ctmTicketStatus').val(status);
@@ -3143,12 +3137,17 @@ $(document).ready(function() {
         $('#ctmNewTicketToggleBtn').html('<i class="bi bi-x-lg"></i> <span>Close Form</span>');
 
         $('#customerTicketModal .modal-body').animate({ scrollTop: 0 }, 250);
-        $('#ctmTicketTitle').focus();
+        $('#ctmTicketCategory').focus();
     });
 
     // Submit Ticket Form (Add or Edit)
     $('#ctmTicketForm').on('submit', function(e) {
         e.preventDefault();
+        if (!$('#ctmTicketCategory').val()) {
+            showToast('error', 'Please select a ticket category.');
+            $('#ctmTicketCategory').focus();
+            return;
+        }
         const ticketId = parseInt($('#ctmTicketId').val() || 0);
         const submitBtn = $('#ctmSubmitBtn');
         const originalText = $('#ctmSubmitBtnText').text();
@@ -3287,3 +3286,4 @@ $(document).ready(function() {
 
 });
 </script>
+<?php include 'includes/ticket_customer_info_modal.php'; ?>
