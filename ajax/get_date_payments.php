@@ -45,7 +45,8 @@ $query = "SELECT
     p.amount,
     p.payment_method,
     p.for_month,
-    c.name AS customer_name
+    c.name AS customer_name,
+    c.username AS pppoe_username
   FROM payment_tbl p
   LEFT JOIN customer_tbl c ON p.customer_id = c.id
   WHERE p.processed_by = ? AND DATE(p.payment_date) = ?
@@ -109,7 +110,7 @@ $grand_date_total = $total_from_collectors + $total_direct;
                 <thead style="background-color: #f1f5f9; position: sticky; top: 0; z-index: 1;">
                     <tr>
                         <th class="border-0 text-slate-500" style="font-size: 11px; padding: 8px;">Time</th>
-                        <th class="border-0 text-slate-500" style="font-size: 11px; padding: 8px;">Customer</th>
+                        <th class="border-0 text-slate-500" style="font-size: 11px; padding: 8px;">PPPoE Username</th>
                         <th class="border-0 text-slate-500" style="font-size: 11px; padding: 8px;">Bill Month</th>
                         <th class="border-0 text-slate-500" style="font-size: 11px; padding: 8px;">Method</th>
                         <th class="border-0 text-slate-500 text-end" style="font-size: 11px; padding: 8px;">Amount</th>
@@ -119,7 +120,7 @@ $grand_date_total = $total_from_collectors + $total_direct;
                     <?php foreach($direct_payments as $row): ?>
                     <tr>
                         <td style="font-size: 11px; padding: 8px;"><?= date('h:i A', strtotime($row['payment_date'])) ?></td>
-                        <td style="font-size: 11px; padding: 8px;"><?= htmlspecialchars($row['customer_name'] ?? 'Unknown') ?></td>
+                        <td style="font-size: 11px; padding: 8px; font-weight: 500;"><?= htmlspecialchars(!empty($row['pppoe_username']) ? $row['pppoe_username'] : ($row['customer_name'] ?? 'Unknown')) ?></td>
                         <td style="font-size: 11px; padding: 8px;"><?= htmlspecialchars($row['for_month']) ?></td>
                         <td style="font-size: 11px; padding: 8px;"><?= htmlspecialchars($row['payment_method']) ?></td>
                         <td class="text-end text-success fw-bold" style="font-size: 11px; padding: 8px;">৳<?= number_format($row['amount'], 2) ?></td>
