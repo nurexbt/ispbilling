@@ -38,15 +38,19 @@ $orderableColumns = [
 $orderBy = $orderableColumns[$orderColIdx] ?? 'c.id';
 
 // ── Custom filter params ──────────────────────────────────────────────────────
-$filterBilling  = trim($_POST['filter_billing']   ?? '');   // 'Paid' | 'Unpaid' | ''
-$filterRouter   = trim($_POST['filter_router']    ?? '');   // 'Enabled' | 'Disabled' | ''
-$filterNid      = trim($_POST['filter_nid']       ?? '');   // 'Yes'(missing) | 'No' | ''
-$filterSpecial  = trim($_POST['filter_special']   ?? '');   // 'Yes' | 'No' | ''
-$filterDateFrom = trim($_POST['filter_date_from'] ?? '');
-$filterDateTo   = trim($_POST['filter_date_to']   ?? '');
-$statFilter     = trim($_POST['stat_filter']      ?? '');   // 'status-paid' | 'status-unpaid' | 'pppoe-disabled' | ''
-$expiryFilter   = trim($_POST['expiry_filter']    ?? '');   // 'today' | 'tomorrow' | 'next7days' | ''
-$actionMode     = trim($_POST['action_mode']      ?? 'dropdown'); // 'dropdown' | 'ledger_only' | 'buttons'
+$filterBilling   = trim($_POST['filter_billing']    ?? '');   // 'Paid' | 'Unpaid' | ''
+$filterRouter    = trim($_POST['filter_router']     ?? '');   // 'Enabled' | 'Disabled' | ''
+$filterNid       = trim($_POST['filter_nid']        ?? '');   // 'Yes'(missing) | 'No' | ''
+$filterSpecial   = trim($_POST['filter_special']    ?? '');   // 'Yes' | 'No' | ''
+$filterStatus    = trim($_POST['filter_status']     ?? '');   // 'Inactive' | 'Active' | ''
+$filterFreeConn  = trim($_POST['filter_free_conn']  ?? '');   // 'Yes' | 'No' | ''
+$filterOverdue   = trim($_POST['filter_overdue']    ?? '');   // 'Yes' | 'No' | ''
+$filterExpireDay = trim($_POST['filter_expire_day'] ?? '');   // '0'..'7' | '0-7' | ''
+$filterDateFrom  = trim($_POST['filter_date_from']  ?? '');
+$filterDateTo    = trim($_POST['filter_date_to']    ?? '');
+$statFilter      = trim($_POST['stat_filter']       ?? '');   // 'status-paid' | 'status-unpaid' | 'pppoe-disabled' | 'status-inactive' | 'special-user' | ''
+$expiryFilter    = trim($_POST['expiry_filter']     ?? '');   // 'today' | 'tomorrow' | 'next7days' | ''
+$actionMode      = trim($_POST['action_mode']       ?? 'dropdown'); // 'dropdown' | 'ledger_only' | 'buttons'
 
 // ── Build WHERE ───────────────────────────────────────────────────────────────
 $where = ['1=1'];
@@ -66,6 +70,12 @@ if ($statFilter === 'status-paid') {
     $where[] = '(c.advance_payment - c.previous_due) < 0';
 } elseif ($statFilter === 'pppoe-disabled') {
     $where[] = "c.pppoe_status = 'disable'";
+} elseif ($statFilter === 'status-inactive') {
+    $where[] = "LOWER(COALESCE(c.status, 'Active')) = 'inactive'";
+} elseif ($statFilter === 'special-user') {
+    $where[] = 'c.is_special = 1';
+} elseif ($statFilter === 'free-connection') {
+    $where[] = '(COALESCE(c.package_price, 0) - COALESCE(c.discount, 0)) <= 0';
 }
 
 if ($expiryFilter === 'today') {
@@ -98,6 +108,33 @@ if ($filterSpecial === 'Yes') {
     $where[] = 'c.is_special = 1';
 } elseif ($filterSpecial === 'No') {
     $where[] = '(c.is_special IS NULL OR c.is_special = 0)';
+}
+
+if ($filterStatus === 'Inactive') {
+    $where[] = "LOWER(COALESCE(c.status, 'Active')) = 'inactive'";
+} elseif ($filterStatus === 'Active') {
+    $where[] = "LOWER(COALESCE(c.status, 'Active')) != 'inactive'";
+}
+
+if ($filterFreeConn === 'Yes') {
+    $where[] = '(COALESCE(c.package_price, 0) - COALESCE(c.discount, 0)) <= 0';
+} elseif ($filterFreeConn === 'No') {
+    $where[] = '(COALESCE(c.package_price, 0) - COALESCE(c.discount, 0)) > 0';
+}
+
+if ($filterOverdue === 'Yes') {
+    $where[] = '(COALESCE(c.previous_due, 0) - COALESCE(c.advance_payment, 0)) > GREATEST(0, COALESCE(c.package_price, 0) - COALESCE(c.discount, 0))';
+} elseif ($filterOverdue === 'No') {
+    $where[] = '(COALESCE(c.previous_due, 0) - COALESCE(c.advance_payment, 0)) <= GREATEST(0, COALESCE(c.package_price, 0) - COALESCE(c.discount, 0))';
+}
+
+if ($filterExpireDay === '0-7') {
+    $where[] = 'c.billing_date BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 7 DAY)';
+} elseif ($filterExpireDay !== '' && preg_match('/^[0-7]$/', $filterExpireDay)) {
+    $dayOffset = intval($filterExpireDay);
+    $where[] = 'c.billing_date = DATE_ADD(CURDATE(), INTERVAL ? DAY)';
+    $params[] = $dayOffset;
+    $types .= 'i';
 }
 
 if ($filterDateFrom !== '') {

@@ -29,7 +29,10 @@ $stats_query = "SELECT
                     COUNT(*) as total_customers, 
                     SUM(CASE WHEN (advance_payment - previous_due) >= 0 THEN 1 ELSE 0 END) as paid_customers, 
                     SUM(CASE WHEN (advance_payment - previous_due) < 0 THEN 1 ELSE 0 END) as unpaid_customers, 
-                    SUM(CASE WHEN pppoe_status = 'disable' THEN 1 ELSE 0 END) as disabled_customers 
+                    SUM(CASE WHEN pppoe_status = 'disable' THEN 1 ELSE 0 END) as disabled_customers,
+                    SUM(CASE WHEN LOWER(COALESCE(status, 'Active')) = 'inactive' THEN 1 ELSE 0 END) as inactive_customers,
+                    SUM(CASE WHEN is_special = 1 THEN 1 ELSE 0 END) as special_customers,
+                    SUM(CASE WHEN (COALESCE(package_price, 0) - COALESCE(discount, 0)) <= 0 THEN 1 ELSE 0 END) as free_customers
                 FROM customer_tbl";
 $stats_result = $conn->query($stats_query);
 $stats = $stats_result ? $stats_result->fetch_assoc() : [];
@@ -37,62 +40,104 @@ $total_clients = intval($stats['total_customers'] ?? 0);
 $paid_clients = intval($stats['paid_customers'] ?? 0);
 $unpaid_clients = intval($stats['unpaid_customers'] ?? 0);
 $disabled_clients = intval($stats['disabled_customers'] ?? 0);
+$inactive_clients = intval($stats['inactive_customers'] ?? 0);
+$special_clients = intval($stats['special_customers'] ?? 0);
+$free_clients = intval($stats['free_customers'] ?? 0);
 ?>
 
 <div class="container-fluid pt-2">
     <!-- Small Information Cards -->
-    <div class="row g-3 mb-2">
+    <div class="row g-2 mb-2">
         <!-- Total Client -->
-        <div class="col-6 col-md-3">
-            <div class="dashboard-card p-3 d-flex align-items-center border-0 shadow-sm customer-stat-card" data-filter="" title="Click to view all clients" style="border-left: 4px solid #2563eb !important; border-radius: 12px; background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%); cursor: pointer;">
-                <div class="bg-white rounded-circle d-flex justify-content-center align-items-center shadow-sm me-3 flex-shrink-0" style="width: 44px; height: 44px;">
-                    <i class="bi bi-people-fill fs-5" style="color: #2563eb;"></i>
+        <div class="col-6 col-md-3 col-xl">
+            <div class="dashboard-card p-2 p-xl-2 d-flex align-items-center border-0 shadow-sm customer-stat-card h-100" data-filter="" title="Click to view all clients" style="border-left: 4px solid #2563eb !important; border-radius: 12px; background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%); cursor: pointer;">
+                <div class="bg-white rounded-circle d-flex justify-content-center align-items-center shadow-sm me-2 flex-shrink-0" style="width: 34px; height: 34px;">
+                    <i class="bi bi-people-fill" style="color: #2563eb; font-size: 14px;"></i>
                 </div>
                 <div class="overflow-hidden">
-                    <div class="text-slate-500 mb-1 text-truncate" style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">Total Client</div>
-                    <div class="fw-bold text-truncate" style="font-size: 22px; color: #1e40af; line-height: 1;"><?= number_format($total_clients) ?></div>
+                    <div class="text-slate-500 mb-1 text-truncate" style="font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.3px;">Total Client</div>
+                    <div class="fw-bold text-truncate" style="font-size: 18px; color: #1e40af; line-height: 1;"><?= number_format($total_clients) ?></div>
                 </div>
             </div>
         </div>
 
         <!-- Paid Client -->
-        <div class="col-6 col-md-3">
-            <div class="dashboard-card p-3 d-flex align-items-center border-0 shadow-sm customer-stat-card" data-filter="status-paid" title="Click to filter Paid clients" style="border-left: 4px solid #16a34a !important; border-radius: 12px; background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%); cursor: pointer;">
-                <div class="bg-white rounded-circle d-flex justify-content-center align-items-center shadow-sm me-3 flex-shrink-0" style="width: 44px; height: 44px;">
-                    <i class="bi bi-check-circle-fill fs-5" style="color: #16a34a;"></i>
+        <div class="col-6 col-md-3 col-xl">
+            <div class="dashboard-card p-2 p-xl-2 d-flex align-items-center border-0 shadow-sm customer-stat-card h-100" data-filter="status-paid" title="Click to filter Paid clients" style="border-left: 4px solid #16a34a !important; border-radius: 12px; background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%); cursor: pointer;">
+                <div class="bg-white rounded-circle d-flex justify-content-center align-items-center shadow-sm me-2 flex-shrink-0" style="width: 34px; height: 34px;">
+                    <i class="bi bi-check-circle-fill" style="color: #16a34a; font-size: 14px;"></i>
                 </div>
                 <div class="overflow-hidden">
-                    <div class="text-slate-500 mb-1 text-truncate" style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">Paid Client</div>
-                    <div class="fw-bold text-truncate" style="font-size: 22px; color: #15803d; line-height: 1;"><?= number_format($paid_clients) ?></div>
+                    <div class="text-slate-500 mb-1 text-truncate" style="font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.3px;">Paid Client</div>
+                    <div class="fw-bold text-truncate" style="font-size: 18px; color: #15803d; line-height: 1;"><?= number_format($paid_clients) ?></div>
                 </div>
             </div>
         </div>
 
         <!-- Unpaid Client -->
-        <div class="col-6 col-md-3">
-            <div class="dashboard-card p-3 d-flex align-items-center border-0 shadow-sm customer-stat-card" data-filter="status-unpaid" title="Click to filter Unpaid clients" style="border-left: 4px solid #dc2626 !important; border-radius: 12px; background: linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%); cursor: pointer;">
-                <div class="bg-white rounded-circle d-flex justify-content-center align-items-center shadow-sm me-3 flex-shrink-0" style="width: 44px; height: 44px;">
-                    <i class="bi bi-exclamation-circle-fill fs-5" style="color: #dc2626;"></i>
+        <div class="col-6 col-md-3 col-xl">
+            <div class="dashboard-card p-2 p-xl-2 d-flex align-items-center border-0 shadow-sm customer-stat-card h-100" data-filter="status-unpaid" title="Click to filter Unpaid clients" style="border-left: 4px solid #dc2626 !important; border-radius: 12px; background: linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%); cursor: pointer;">
+                <div class="bg-white rounded-circle d-flex justify-content-center align-items-center shadow-sm me-2 flex-shrink-0" style="width: 34px; height: 34px;">
+                    <i class="bi bi-exclamation-circle-fill" style="color: #dc2626; font-size: 14px;"></i>
                 </div>
                 <div class="overflow-hidden">
-                    <div class="text-slate-500 mb-1 text-truncate" style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">Unpaid Client</div>
-                    <div class="fw-bold text-truncate" style="font-size: 22px; color: #b91c1c; line-height: 1;"><?= number_format($unpaid_clients) ?></div>
+                    <div class="text-slate-500 mb-1 text-truncate" style="font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.3px;">Unpaid Client</div>
+                    <div class="fw-bold text-truncate" style="font-size: 18px; color: #b91c1c; line-height: 1;"><?= number_format($unpaid_clients) ?></div>
                 </div>
             </div>
         </div>
 
         <!-- Disabled Customer (pppoe deactivated) -->
-        <div class="col-6 col-md-3">
-            <div class="dashboard-card p-3 d-flex align-items-center border-0 shadow-sm customer-stat-card" data-filter="pppoe-disabled" title="Click to filter Disabled (PPPoE Deactivated) clients" style="border-left: 4px solid #d97706 !important; border-radius: 12px; background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%); cursor: pointer;">
-                <div class="bg-white rounded-circle d-flex justify-content-center align-items-center shadow-sm me-3 flex-shrink-0" style="width: 44px; height: 44px;">
-                    <i class="bi bi-person-x-fill fs-5" style="color: #d97706;"></i>
+        <div class="col-6 col-md-3 col-xl">
+            <div class="dashboard-card p-2 p-xl-2 d-flex align-items-center border-0 shadow-sm customer-stat-card h-100" data-filter="pppoe-disabled" title="Click to filter Disabled (PPPoE Deactivated) clients" style="border-left: 4px solid #d97706 !important; border-radius: 12px; background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%); cursor: pointer;">
+                <div class="bg-white rounded-circle d-flex justify-content-center align-items-center shadow-sm me-2 flex-shrink-0" style="width: 34px; height: 34px;">
+                    <i class="bi bi-person-x-fill" style="color: #d97706; font-size: 14px;"></i>
                 </div>
                 <div class="overflow-hidden">
-                    <div class="text-slate-500 mb-1 text-truncate" style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">Disabled Customer</div>
-                    <div class="d-flex align-items-baseline gap-1.5 flex-wrap">
-                        <span class="fw-bold text-truncate" style="font-size: 22px; color: #b45309; line-height: 1;"><?= number_format($disabled_clients) ?></span>
-                        <span style="font-size: 10px; color: #92400e; font-weight: 500;">(PPPoE Deactivated)</span>
+                    <div class="text-slate-500 mb-1 text-truncate" style="font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.3px;">Disabled</div>
+                    <div class="d-flex align-items-baseline gap-1 flex-wrap">
+                        <span class="fw-bold text-truncate" style="font-size: 18px; color: #b45309; line-height: 1;"><?= number_format($disabled_clients) ?></span>
+                        <span style="font-size: 9px; color: #92400e; font-weight: 500;">(PPPoE)</span>
                     </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Inactive Customer -->
+        <div class="col-6 col-md-3 col-xl">
+            <div class="dashboard-card p-2 p-xl-2 d-flex align-items-center border-0 shadow-sm customer-stat-card h-100" data-filter="status-inactive" title="Click to filter Inactive customers" style="border-left: 4px solid #64748b !important; border-radius: 12px; background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%); cursor: pointer;">
+                <div class="bg-white rounded-circle d-flex justify-content-center align-items-center shadow-sm me-2 flex-shrink-0" style="width: 34px; height: 34px;">
+                    <i class="bi bi-person-slash" style="color: #475569; font-size: 14px;"></i>
+                </div>
+                <div class="overflow-hidden">
+                    <div class="text-slate-500 mb-1 text-truncate" style="font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.3px;">Inactive</div>
+                    <div class="fw-bold text-truncate" style="font-size: 18px; color: #334155; line-height: 1;"><?= number_format($inactive_clients) ?></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Special Customer -->
+        <div class="col-6 col-md-3 col-xl">
+            <div class="dashboard-card p-2 p-xl-2 d-flex align-items-center border-0 shadow-sm customer-stat-card h-100" data-filter="special-user" title="Click to filter Special customers" style="border-left: 4px solid #9333ea !important; border-radius: 12px; background: linear-gradient(135deg, #faf5ff 0%, #f3e8ff 100%); cursor: pointer;">
+                <div class="bg-white rounded-circle d-flex justify-content-center align-items-center shadow-sm me-2 flex-shrink-0" style="width: 34px; height: 34px;">
+                    <i class="bi bi-star-fill" style="color: #9333ea; font-size: 14px;"></i>
+                </div>
+                <div class="overflow-hidden">
+                    <div class="text-slate-500 mb-1 text-truncate" style="font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.3px;">Special</div>
+                    <div class="fw-bold text-truncate" style="font-size: 18px; color: #7e22ce; line-height: 1;"><?= number_format($special_clients) ?></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Free Customer -->
+        <div class="col-6 col-md-3 col-xl">
+            <div class="dashboard-card p-2 p-xl-2 d-flex align-items-center border-0 shadow-sm customer-stat-card h-100" data-filter="free-connection" title="Click to filter Free (৳0 bill) customers" style="border-left: 4px solid #0d9488 !important; border-radius: 12px; background: linear-gradient(135deg, #f0fdfa 0%, #ccfbf1 100%); cursor: pointer;">
+                <div class="bg-white rounded-circle d-flex justify-content-center align-items-center shadow-sm me-2 flex-shrink-0" style="width: 34px; height: 34px;">
+                    <i class="bi bi-gift-fill" style="color: #0d9488; font-size: 14px;"></i>
+                </div>
+                <div class="overflow-hidden">
+                    <div class="text-slate-500 mb-1 text-truncate" style="font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.3px;">Free Client</div>
+                    <div class="fw-bold text-truncate" style="font-size: 18px; color: #0f766e; line-height: 1;"><?= number_format($free_clients) ?></div>
                 </div>
             </div>
         </div>
@@ -1347,13 +1392,84 @@ $disabled_clients = intval($stats['disabled_customers'] ?? 0);
             </div>
         </div>
 
+        <div class="row g-2 mb-3">
+            <!-- Customer Status (Active / Inactive) -->
+            <div class="col-6">
+                <div class="filter-card">
+                    <div class="d-flex align-items-center gap-2 mb-2">
+                        <div class="filter-icon-box" style="background: #f1f5f9; color: #475569;"><i class="bi bi-person-slash"></i></div>
+                        <h6 class="m-0 text-slate-700" style="font-size: 11px; font-weight: 700;">Inactive Customer</h6>
+                    </div>
+                    <div class="simple-switch-container">
+                        <input type="checkbox" id="statusNeuSwitch" class="simple-switch-checkbox filter-switch-checkbox" data-filtered="false">
+                        <span class="simple-switch-text text-left" style="letter-spacing: 0px;">Active</span>
+                        <label for="statusNeuSwitch" class="simple-switch-label"><div class="simple-switch-knob"></div></label>
+                        <span class="simple-switch-text text-right" style="letter-spacing: 0px;">Inactive</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Free Connection (Bill = 0) -->
+            <div class="col-6">
+                <div class="filter-card">
+                    <div class="d-flex align-items-center gap-2 mb-2">
+                        <div class="filter-icon-box" style="background: #ccfbf1; color: #0d9488;"><i class="bi bi-gift-fill"></i></div>
+                        <h6 class="m-0 text-slate-700" style="font-size: 11px; font-weight: 700;">Free (৳0 Bill)</h6>
+                    </div>
+                    <div class="simple-switch-container">
+                        <input type="checkbox" id="freeConnNeuSwitch" class="simple-switch-checkbox filter-switch-checkbox" data-filtered="false">
+                        <span class="simple-switch-text text-left" style="letter-spacing: 0px;">No</span>
+                        <label for="freeConnNeuSwitch" class="simple-switch-label"><div class="simple-switch-knob"></div></label>
+                        <span class="simple-switch-text text-right" style="letter-spacing: 0px;">Yes</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-2 mb-3">
+            <!-- Overdue Customer -->
+            <div class="col-12">
+                <div class="filter-card">
+                    <div class="d-flex align-items-center justify-content-between mb-2">
+                        <div class="d-flex align-items-center gap-2">
+                            <div class="filter-icon-box" style="background: #fee2e2; color: #dc2626;"><i class="bi bi-exclamation-octagon-fill"></i></div>
+                            <div>
+                                <h6 class="m-0 text-slate-700" style="font-size: 11px; font-weight: 700;">Overdue Customer</h6>
+                                <small class="text-slate-400" style="font-size: 10px;">Unpaid &gt; current month bill / previous due</small>
+                            </div>
+                        </div>
+                        <div class="simple-switch-container" style="width: 110px;">
+                            <input type="checkbox" id="overdueNeuSwitch" class="simple-switch-checkbox filter-switch-checkbox" data-filtered="false">
+                            <span class="simple-switch-text text-left" style="letter-spacing: 0px;">No</span>
+                            <label for="overdueNeuSwitch" class="simple-switch-label"><div class="simple-switch-knob"></div></label>
+                            <span class="simple-switch-text text-right" style="letter-spacing: 0px;">Yes</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         <!-- Expired Date Search -->
         <div class="row g-2 mb-4">
             <div class="col-12">
                 <div class="filter-card">
-                    <div class="d-flex align-items-center gap-2 mb-3">
+                    <div class="d-flex align-items-center gap-2 mb-2">
                         <div class="filter-icon-box icon-date"><i class="bi bi-calendar-event"></i></div>
                         <h6 class="m-0 text-slate-700" style="font-size: 11px; font-weight: 700;">Billing Expired Date</h6>
+                    </div>
+                    <div class="mb-3">
+                        <select id="filterExpireDay" class="form-select form-select-sm border-slate-200 shadow-none" style="font-size: 12px; border-radius: 8px;">
+                            <option value="">Today to Next 7 Days (Select Day...)</option>
+                            <option value="0">Today (Day 0) &mdash; <?= date('d M Y') ?></option>
+                            <option value="1">Day 1 (Tomorrow) &mdash; <?= date('d M Y', strtotime('+1 day')) ?></option>
+                            <option value="2">Day 2 &mdash; <?= date('d M Y', strtotime('+2 days')) ?></option>
+                            <option value="3">Day 3 &mdash; <?= date('d M Y', strtotime('+3 days')) ?></option>
+                            <option value="4">Day 4 &mdash; <?= date('d M Y', strtotime('+4 days')) ?></option>
+                            <option value="5">Day 5 &mdash; <?= date('d M Y', strtotime('+5 days')) ?></option>
+                            <option value="6">Day 6 &mdash; <?= date('d M Y', strtotime('+6 days')) ?></option>
+                            <option value="7">Day 7 &mdash; <?= date('d M Y', strtotime('+7 days')) ?></option>
+                            <option value="0-7">All Next 7 Days (Today &ndash; Day 7)</option>
+                        </select>
                     </div>
                     <div class="d-flex align-items-center gap-2">
                         <div class="position-relative flex-grow-1">
@@ -1418,6 +1534,10 @@ $(document).ready(function() {
                 d.filter_router  = ($('#routerNeuSwitch').attr('data-filtered') === 'true') ? ($('#routerNeuSwitch').is(':checked') ? 'Enabled' : 'Disabled') : '';
                 d.filter_nid     = ($('#nidNeuSwitch').attr('data-filtered') === 'true') ? ($('#nidNeuSwitch').is(':checked') ? 'Yes' : 'No') : '';
                 d.filter_special = ($('#specialNeuSwitch').attr('data-filtered') === 'true') ? ($('#specialNeuSwitch').is(':checked') ? 'Yes' : 'No') : '';
+                d.filter_status     = ($('#statusNeuSwitch').attr('data-filtered') === 'true') ? ($('#statusNeuSwitch').is(':checked') ? 'Inactive' : 'Active') : '';
+                d.filter_free_conn  = ($('#freeConnNeuSwitch').attr('data-filtered') === 'true') ? ($('#freeConnNeuSwitch').is(':checked') ? 'Yes' : 'No') : '';
+                d.filter_overdue    = ($('#overdueNeuSwitch').attr('data-filtered') === 'true') ? ($('#overdueNeuSwitch').is(':checked') ? 'Yes' : 'No') : '';
+                d.filter_expire_day = $('#filterExpireDay').val() || '';
                 d.filter_date_from = $('#filterDateFrom').val() || '';
                 d.filter_date_to   = $('#filterDateTo').val() || '';
             }
@@ -1446,9 +1566,21 @@ $(document).ready(function() {
         if (offcanvas) offcanvas.hide();
     });
 
+    $('#filterExpireDay').on('change', function() {
+        if ($(this).val() !== '') {
+            $('#filterDateFrom, #filterDateTo').val('');
+        }
+    });
+    $('#filterDateFrom, #filterDateTo').on('change', function() {
+        if ($(this).val() !== '') {
+            $('#filterExpireDay').val('');
+        }
+    });
+
     $('#resetFilterBtn').on('click', function() {
         $('#customerFilterForm')[0].reset();
         $('.filter-switch-checkbox').attr('data-filtered', 'false');
+        $('#filterExpireDay').val('');
         table.draw();
     });
 

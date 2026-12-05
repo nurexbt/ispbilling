@@ -22,9 +22,53 @@ if ($ar_res) { while($r = $ar_res->fetch_assoc()){ $areas_list[] = $r; } }
 $hosts_list = [];
 $host_res = $conn->query("SELECT id, device_name, ip_address FROM host_tbl WHERE is_disabled = 0");
 if ($host_res) { while($r = $host_res->fetch_assoc()){ $hosts_list[] = $r; } }
+
+// Bottom Summary Card Counts (Inactive, Special & Free)
+$b_stats_res = $conn->query("SELECT SUM(CASE WHEN LOWER(COALESCE(status, 'Active')) = 'inactive' THEN 1 ELSE 0 END) as inactive_customers, SUM(CASE WHEN is_special = 1 THEN 1 ELSE 0 END) as special_customers, SUM(CASE WHEN (COALESCE(package_price, 0) - COALESCE(discount, 0)) <= 0 THEN 1 ELSE 0 END) as free_customers FROM customer_tbl");
+$b_stats = $b_stats_res ? $b_stats_res->fetch_assoc() : [];
+$inactive_clients = intval($b_stats['inactive_customers'] ?? 0);
+$special_clients = intval($b_stats['special_customers'] ?? 0);
+$free_clients = intval($b_stats['free_customers'] ?? 0);
 ?>
 
 <div class="container-fluid pt-2">
+    <!-- Top Summary Cards: Inactive & Special Customers -->
+    <div class="row g-3 mb-2">
+        <div class="col-6 col-md-3">
+            <div class="dashboard-card p-3 d-flex align-items-center border-0 shadow-sm customer-stat-card" data-filter="status-inactive" title="Click to filter Inactive customers" style="border-left: 4px solid #64748b !important; border-radius: 12px; background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%); cursor: pointer;">
+                <div class="bg-white rounded-circle d-flex justify-content-center align-items-center shadow-sm me-3 flex-shrink-0" style="width: 44px; height: 44px;">
+                    <i class="bi bi-person-slash fs-5" style="color: #475569;"></i>
+                </div>
+                <div class="overflow-hidden">
+                    <div class="text-slate-500 mb-1 text-truncate" style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">Inactive Customer</div>
+                    <div class="fw-bold text-truncate" style="font-size: 22px; color: #334155; line-height: 1;"><?= number_format($inactive_clients) ?></div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="dashboard-card p-3 d-flex align-items-center border-0 shadow-sm customer-stat-card" data-filter="special-user" title="Click to filter Special customers" style="border-left: 4px solid #9333ea !important; border-radius: 12px; background: linear-gradient(135deg, #faf5ff 0%, #f3e8ff 100%); cursor: pointer;">
+                <div class="bg-white rounded-circle d-flex justify-content-center align-items-center shadow-sm me-3 flex-shrink-0" style="width: 44px; height: 44px;">
+                    <i class="bi bi-star-fill fs-5" style="color: #9333ea;"></i>
+                </div>
+                <div class="overflow-hidden">
+                    <div class="text-slate-500 mb-1 text-truncate" style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">Special Customer</div>
+                    <div class="fw-bold text-truncate" style="font-size: 22px; color: #7e22ce; line-height: 1;"><?= number_format($special_clients) ?></div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="dashboard-card p-3 d-flex align-items-center border-0 shadow-sm customer-stat-card" data-filter="free-connection" title="Click to filter Free (৳0 Bill) customers" style="border-left: 4px solid #0d9488 !important; border-radius: 12px; background: linear-gradient(135deg, #f0fdfa 0%, #ccfbf1 100%); cursor: pointer;">
+                <div class="bg-white rounded-circle d-flex justify-content-center align-items-center shadow-sm me-3 flex-shrink-0" style="width: 44px; height: 44px;">
+                    <i class="bi bi-gift-fill fs-5" style="color: #0d9488;"></i>
+                </div>
+                <div class="overflow-hidden">
+                    <div class="text-slate-500 mb-1 text-truncate" style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">Free Customer</div>
+                    <div class="fw-bold text-truncate" style="font-size: 22px; color: #0f766e; line-height: 1;"><?= number_format($free_clients) ?></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Customers Card -->
     <div class="dashboard-card p-0 mt-3 border-0" style="box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);">
         
@@ -612,6 +656,222 @@ if ($host_res) { while($r = $host_res->fetch_assoc()){ $hosts_list[] = $r; } }
     <h5 class="offcanvas-title text-slate-800" id="filterOffcanvasLabel" style="font-size: 15px; font-weight: 600;"><i class="bi bi-funnel text-primary me-2"></i> Filter Customers</h5>
     <button type="button" class="btn-close shadow-none" data-bs-dismiss="offcanvas" aria-label="Close" style="font-size: 12px;"></button>
   </div>
+  <div class="offcanvas-body px-4 py-3">
+    <form id="customerFilterForm">
+<style>
+.filter-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 12px;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.02);
+    transition: all 0.3s ease;
+    height: 100%;
+}
+.filter-card:hover {
+    border-color: #cbd5e1;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+    transform: translateY(-1px);
+}
+.filter-icon-box {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+}
+.icon-billing { background: #e0f2fe; color: #0284c7; }
+.icon-router { background: #f3e8ff; color: #9333ea; }
+.icon-nid { background: #ffedd5; color: #ea580c; }
+.icon-date { background: #dcfce7; color: #16a34a; }
+.simple-switch-checkbox { display: none; }
+.simple-switch-label {
+    display: inline-block;
+    width: 32px;
+    height: 18px;
+    background: #e2e8f0;
+    border-radius: 18px;
+    position: relative;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    margin: 0 4px;
+    flex-shrink: 0;
+}
+.simple-switch-knob {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 14px;
+    height: 14px;
+    background: #ffffff;
+    border-radius: 50%;
+    transition: all 0.3s cubic-bezier(0.4, 0.0, 0.2, 1);
+    box-shadow: 0 1px 2px rgba(0,0,0,0.2);
+}
+.simple-switch-checkbox:checked ~ .simple-switch-label { background: #3b82f6; }
+.simple-switch-checkbox:checked ~ .simple-switch-label .simple-switch-knob { left: calc(100% - 16px); }
+.simple-switch-container { display: flex; align-items: center; justify-content: center; width: 100%; }
+.simple-switch-text { font-size: 10px; font-weight: 700; color: #94a3b8; transition: 0.3s; text-transform: uppercase; letter-spacing: 0.5px; flex: 1; }
+.text-left { text-align: right; }
+.text-right { text-align: left; }
+.simple-switch-checkbox:not(:checked) ~ .text-left { color: #0f172a; }
+.simple-switch-checkbox:checked ~ .text-right { color: #0f172a; }
+</style>
+        <div class="row g-2 mb-3">
+            <div class="col-6">
+                <div class="filter-card">
+                    <div class="d-flex align-items-center gap-2 mb-2">
+                        <div class="filter-icon-box icon-billing"><i class="bi bi-wallet2"></i></div>
+                        <h6 class="m-0 text-slate-700" style="font-size: 11px; font-weight: 700;">Billing</h6>
+                    </div>
+                    <div class="simple-switch-container">
+                        <input type="checkbox" id="billingNeuSwitch" class="simple-switch-checkbox filter-switch-checkbox" data-filtered="false">
+                        <span class="simple-switch-text text-left">Unpaid</span>
+                        <label for="billingNeuSwitch" class="simple-switch-label"><div class="simple-switch-knob"></div></label>
+                        <span class="simple-switch-text text-right">Paid</span>
+                    </div>
+                </div>
+            </div>
+            <div class="col-6">
+                <div class="filter-card">
+                    <div class="d-flex align-items-center gap-2 mb-2">
+                        <div class="filter-icon-box icon-router"><i class="bi bi-router"></i></div>
+                        <h6 class="m-0 text-slate-700" style="font-size: 11px; font-weight: 700;">Router</h6>
+                    </div>
+                    <div class="simple-switch-container">
+                        <input type="checkbox" id="routerNeuSwitch" class="simple-switch-checkbox filter-switch-checkbox" data-filtered="false">
+                        <span class="simple-switch-text text-left" style="letter-spacing: 0px;">Disable</span>
+                        <label for="routerNeuSwitch" class="simple-switch-label"><div class="simple-switch-knob"></div></label>
+                        <span class="simple-switch-text text-right" style="letter-spacing: 0px;">Enable</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="row g-2 mb-3">
+            <div class="col-6">
+                <div class="filter-card">
+                    <div class="d-flex align-items-center gap-2 mb-2">
+                        <div class="filter-icon-box icon-nid"><i class="bi bi-person-vcard"></i></div>
+                        <h6 class="m-0 text-slate-700" style="font-size: 11px; font-weight: 700;">NID Missing?</h6>
+                    </div>
+                    <div class="simple-switch-container">
+                        <input type="checkbox" id="nidNeuSwitch" class="simple-switch-checkbox filter-switch-checkbox" data-filtered="false">
+                        <span class="simple-switch-text text-left" style="letter-spacing: 0px;">No</span>
+                        <label for="nidNeuSwitch" class="simple-switch-label"><div class="simple-switch-knob"></div></label>
+                        <span class="simple-switch-text text-right" style="letter-spacing: 0px;">Yes</span>
+                    </div>
+                </div>
+            </div>
+            <div class="col-6">
+                <div class="filter-card">
+                    <div class="d-flex align-items-center gap-2 mb-2">
+                        <div class="filter-icon-box" style="background: #fef3c7; color: #d97706;"><i class="bi bi-star-fill"></i></div>
+                        <h6 class="m-0 text-slate-700" style="font-size: 11px; font-weight: 700;">Special User</h6>
+                    </div>
+                    <div class="simple-switch-container">
+                        <input type="checkbox" id="specialNeuSwitch" class="simple-switch-checkbox filter-switch-checkbox" data-filtered="false">
+                        <span class="simple-switch-text text-left" style="letter-spacing: 0px;">No</span>
+                        <label for="specialNeuSwitch" class="simple-switch-label"><div class="simple-switch-knob"></div></label>
+                        <span class="simple-switch-text text-right" style="letter-spacing: 0px;">Yes</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="row g-2 mb-3">
+            <div class="col-6">
+                <div class="filter-card">
+                    <div class="d-flex align-items-center gap-2 mb-2">
+                        <div class="filter-icon-box" style="background: #f1f5f9; color: #475569;"><i class="bi bi-person-slash"></i></div>
+                        <h6 class="m-0 text-slate-700" style="font-size: 11px; font-weight: 700;">Inactive Customer</h6>
+                    </div>
+                    <div class="simple-switch-container">
+                        <input type="checkbox" id="statusNeuSwitch" class="simple-switch-checkbox filter-switch-checkbox" data-filtered="false">
+                        <span class="simple-switch-text text-left" style="letter-spacing: 0px;">Active</span>
+                        <label for="statusNeuSwitch" class="simple-switch-label"><div class="simple-switch-knob"></div></label>
+                        <span class="simple-switch-text text-right" style="letter-spacing: 0px;">Inactive</span>
+                    </div>
+                </div>
+            </div>
+            <div class="col-6">
+                <div class="filter-card">
+                    <div class="d-flex align-items-center gap-2 mb-2">
+                        <div class="filter-icon-box" style="background: #ccfbf1; color: #0d9488;"><i class="bi bi-gift-fill"></i></div>
+                        <h6 class="m-0 text-slate-700" style="font-size: 11px; font-weight: 700;">Free (৳0 Bill)</h6>
+                    </div>
+                    <div class="simple-switch-container">
+                        <input type="checkbox" id="freeConnNeuSwitch" class="simple-switch-checkbox filter-switch-checkbox" data-filtered="false">
+                        <span class="simple-switch-text text-left" style="letter-spacing: 0px;">No</span>
+                        <label for="freeConnNeuSwitch" class="simple-switch-label"><div class="simple-switch-knob"></div></label>
+                        <span class="simple-switch-text text-right" style="letter-spacing: 0px;">Yes</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="row g-2 mb-3">
+            <div class="col-12">
+                <div class="filter-card">
+                    <div class="d-flex align-items-center justify-content-between mb-2">
+                        <div class="d-flex align-items-center gap-2">
+                            <div class="filter-icon-box" style="background: #fee2e2; color: #dc2626;"><i class="bi bi-exclamation-octagon-fill"></i></div>
+                            <div>
+                                <h6 class="m-0 text-slate-700" style="font-size: 11px; font-weight: 700;">Overdue Customer</h6>
+                                <small class="text-slate-400" style="font-size: 10px;">Unpaid &gt; current month bill / previous due</small>
+                            </div>
+                        </div>
+                        <div class="simple-switch-container" style="width: 110px;">
+                            <input type="checkbox" id="overdueNeuSwitch" class="simple-switch-checkbox filter-switch-checkbox" data-filtered="false">
+                            <span class="simple-switch-text text-left" style="letter-spacing: 0px;">No</span>
+                            <label for="overdueNeuSwitch" class="simple-switch-label"><div class="simple-switch-knob"></div></label>
+                            <span class="simple-switch-text text-right" style="letter-spacing: 0px;">Yes</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="row g-2 mb-4">
+            <div class="col-12">
+                <div class="filter-card">
+                    <div class="d-flex align-items-center gap-2 mb-2">
+                        <div class="filter-icon-box icon-date"><i class="bi bi-calendar-event"></i></div>
+                        <h6 class="m-0 text-slate-700" style="font-size: 11px; font-weight: 700;">Billing Expired Date</h6>
+                    </div>
+                    <div class="mb-3">
+                        <select id="filterExpireDay" class="form-select form-select-sm border-slate-200 shadow-none" style="font-size: 12px; border-radius: 8px;">
+                            <option value="">Today to Next 7 Days (Select Day...)</option>
+                            <option value="0">Today (Day 0) &mdash; <?= date('d M Y') ?></option>
+                            <option value="1">Day 1 (Tomorrow) &mdash; <?= date('d M Y', strtotime('+1 day')) ?></option>
+                            <option value="2">Day 2 &mdash; <?= date('d M Y', strtotime('+2 days')) ?></option>
+                            <option value="3">Day 3 &mdash; <?= date('d M Y', strtotime('+3 days')) ?></option>
+                            <option value="4">Day 4 &mdash; <?= date('d M Y', strtotime('+4 days')) ?></option>
+                            <option value="5">Day 5 &mdash; <?= date('d M Y', strtotime('+5 days')) ?></option>
+                            <option value="6">Day 6 &mdash; <?= date('d M Y', strtotime('+6 days')) ?></option>
+                            <option value="7">Day 7 &mdash; <?= date('d M Y', strtotime('+7 days')) ?></option>
+                            <option value="0-7">All Next 7 Days (Today &ndash; Day 7)</option>
+                        </select>
+                    </div>
+                    <div class="d-flex align-items-center gap-2">
+                        <div class="position-relative flex-grow-1">
+                            <label class="position-absolute top-0 start-0 ms-2 bg-white px-1 text-slate-400" style="font-size: 10px; transform: translateY(-50%); z-index: 1;">From</label>
+                            <input type="date" class="form-control form-control-sm border-slate-200 shadow-none py-2 px-2" id="filterDateFrom" style="font-size: 12px; border-radius: 8px;">
+                        </div>
+                        <div class="text-slate-300"><i class="bi bi-arrow-right"></i></div>
+                        <div class="position-relative flex-grow-1">
+                            <label class="position-absolute top-0 start-0 ms-2 bg-white px-1 text-slate-400" style="font-size: 10px; transform: translateY(-50%); z-index: 1;">To</label>
+                            <input type="date" class="form-control form-control-sm border-slate-200 shadow-none py-2 px-2" id="filterDateTo" style="font-size: 12px; border-radius: 8px;">
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </form>
+  </div>
+  <div class="offcanvas-footer border-top border-slate-100 py-3 px-4 bg-light d-flex gap-2">
+      <button type="button" class="btn btn-sm btn-white border-slate-200 shadow-sm w-50" id="resetFilterBtn" style="font-size: 12px; font-weight: 500; color: #475569;">Reset</button>
+      <button type="button" class="btn btn-sm bg-primary text-white shadow-sm w-50" id="applyFilterBtn" style="font-size: 12px; font-weight: 500;">Apply Filters</button>
+  </div>
+</div>
 
 <?php include '../includes/footer.php'; ?>
 
@@ -626,6 +886,7 @@ $(document).ready(function() {
         }
     });
 
+    var statFilterVal = '';
     var hasActionCol = $('#customerTable thead th').length > 8;
     var table = $('#customerTable').DataTable({
         processing: true,
@@ -642,15 +903,34 @@ $(document).ready(function() {
             url: '../ajax/get_customers_dt.php',
             type: 'POST',
             data: function(d) {
+                d.stat_filter = statFilterVal;
                 d.action_mode = 'buttons';
                 d.filter_billing = ($('#billingNeuSwitch').attr('data-filtered') === 'true') ? ($('#billingNeuSwitch').is(':checked') ? 'Paid' : 'Unpaid') : '';
                 d.filter_router  = ($('#routerNeuSwitch').attr('data-filtered') === 'true') ? ($('#routerNeuSwitch').is(':checked') ? 'Enabled' : 'Disabled') : '';
                 d.filter_nid     = ($('#nidNeuSwitch').attr('data-filtered') === 'true') ? ($('#nidNeuSwitch').is(':checked') ? 'Yes' : 'No') : '';
                 d.filter_special = ($('#specialNeuSwitch').attr('data-filtered') === 'true') ? ($('#specialNeuSwitch').is(':checked') ? 'Yes' : 'No') : '';
+                d.filter_status     = ($('#statusNeuSwitch').attr('data-filtered') === 'true') ? ($('#statusNeuSwitch').is(':checked') ? 'Inactive' : 'Active') : '';
+                d.filter_free_conn  = ($('#freeConnNeuSwitch').attr('data-filtered') === 'true') ? ($('#freeConnNeuSwitch').is(':checked') ? 'Yes' : 'No') : '';
+                d.filter_overdue    = ($('#overdueNeuSwitch').attr('data-filtered') === 'true') ? ($('#overdueNeuSwitch').is(':checked') ? 'Yes' : 'No') : '';
+                d.filter_expire_day = $('#filterExpireDay').val() || '';
                 d.filter_date_from = $('#filterDateFrom').val() || '';
                 d.filter_date_to   = $('#filterDateTo').val() || '';
             }
         }
+    });
+
+    // Bottom Stat Cards Click Filter
+    $(document).on('click', '.customer-stat-card', function() {
+        var filterVal = $(this).data('filter') || '';
+        if ($(this).hasClass('active-filter') || !filterVal) {
+            $('.customer-stat-card').removeClass('active-filter');
+            statFilterVal = '';
+        } else {
+            $('.customer-stat-card').removeClass('active-filter');
+            $(this).addClass('active-filter');
+            statFilterVal = filterVal;
+        }
+        table.draw();
     });
     
     // Debounced Toolbar Search
@@ -1367,9 +1647,21 @@ table.on('draw', function() {
         if (offcanvas) offcanvas.hide();
     });
 
+    $('#filterExpireDay').on('change', function() {
+        if ($(this).val() !== '') {
+            $('#filterDateFrom, #filterDateTo').val('');
+        }
+    });
+    $('#filterDateFrom, #filterDateTo').on('change', function() {
+        if ($(this).val() !== '') {
+            $('#filterExpireDay').val('');
+        }
+    });
+
     $('#resetFilterBtn').on('click', function() {
         $('#customerFilterForm')[0].reset();
         $('.filter-switch-checkbox').attr('data-filtered', 'false');
+        $('#filterExpireDay').val('');
         table.draw();
     });
 

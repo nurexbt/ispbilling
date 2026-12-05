@@ -544,6 +544,17 @@ table.dataTable.table-hover > tbody > tr:hover > * {
     margin: 0;
 }
 
+.customer-stat-card {
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.customer-stat-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 16px rgba(15, 23, 42, 0.08) !important;
+}
+.customer-stat-card.active-filter {
+    box-shadow: 0 0 0 2px #3b82f6, 0 8px 18px rgba(37, 99, 235, 0.16) !important;
+}
+
 /* Header Light / Dark Theme Switch */
 .theme-switch-btn {
     display: inline-flex;
@@ -799,6 +810,19 @@ table.dataTable.table-hover > tbody > tr:hover > * {
 [data-bs-theme="dark"] .customer-stat-card[data-filter="pppoe-disabled"] .fw-bold,
 [data-bs-theme="dark"] .customer-stat-card[data-filter="pppoe-disabled"] span[style*="color"] {
     color: #fbbf24 !important;
+}
+[data-bs-theme="dark"] .customer-stat-card[data-filter="status-inactive"] .fw-bold {
+    color: #cbd5e1 !important;
+}
+[data-bs-theme="dark"] .customer-stat-card[data-filter="special-user"] .fw-bold {
+    color: #c084fc !important;
+}
+[data-bs-theme="dark"] .customer-stat-card[data-filter="free-connection"] .fw-bold {
+    color: #2dd4bf !important;
+}
+[data-bs-theme="dark"] .simple-switch-checkbox:not(:checked) ~ .text-left,
+[data-bs-theme="dark"] .simple-switch-checkbox:checked ~ .text-right {
+    color: #f8fafc !important;
 }
 [data-bs-theme="dark"] .customer-stat-card.active-filter {
     box-shadow: 0 0 0 2px #38bdf8, 0 8px 20px rgba(0, 0, 0, 0.4) !important;
