@@ -102,7 +102,178 @@ $(document).ready(function() {
     if ($(window).width() < 768) {
         $('#sidebar').css('transform', 'translateX(-100%)');
     }
+
+    // Enhance Support Ticket Category <select> dropdowns with spaced modern UI
+    if (window.BillsoftTicketCategory) {
+        window.BillsoftTicketCategory.initAll();
+    }
 });
+
+// Spaced Modern Support Ticket Category Dropdown
+window.BillsoftTicketCategory = (function() {
+    function getCategoryMeta(label) {
+        var s = String(label || '').toLowerCase();
+        if (s.indexOf('bill') !== -1 || s.indexOf('pay') !== -1 || s.indexOf('due') !== -1) {
+            return { icon: 'bi-cash-coin', color: '#059669', bg: '#d1fae5' };
+        }
+        if (s.indexOf('tech') !== -1 || s.indexOf('net') !== -1 || s.indexOf('slow') !== -1 || s.indexOf('speed') !== -1 || s.indexOf('onu') !== -1 || s.indexOf('fiber') !== -1 || s.indexOf('link') !== -1) {
+            return { icon: 'bi-tools', color: '#2563eb', bg: '#dbeafe' };
+        }
+        if (s.indexOf('feature') !== -1 || s.indexOf('request') !== -1 || s.indexOf('new') !== -1) {
+            return { icon: 'bi-stars', color: '#7c3aed', bg: '#ede9fe' };
+        }
+        if (s.indexOf('general') !== -1 || s.indexOf('inquir') !== -1 || s.indexOf('info') !== -1) {
+            return { icon: 'bi-chat-square-text', color: '#0284c7', bg: '#e0f2fe' };
+        }
+        return { icon: 'bi-tag-fill', color: '#4f46e5', bg: '#e0e7ff' };
+    }
+
+    function esc(s) {
+        return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function enhanceSelect($sel) {
+        if (!$sel.length || $sel.data('ticketCatEnhanced')) return;
+        $sel.data('ticketCatEnhanced', true);
+
+        var $inputGroup = $sel.closest('.input-group');
+        if ($inputGroup.length) {
+            $inputGroup.removeClass('overflow-hidden').addClass('ticket-cat-group').css('overflow', 'visible');
+        }
+
+        var $wrap = $('<div class="ticket-cat-dropdown dropdown"></div>');
+        var triggerId = ($sel.attr('id') || ('ticketCat_' + Math.floor(Math.random() * 100000))) + '_btn';
+        var $trigger = $(
+            '<button type="button" id="' + esc(triggerId) + '" class="ticket-cat-trigger" data-bs-toggle="dropdown" data-bs-auto-close="true" aria-expanded="false">' +
+                '<span class="d-flex align-items-center gap-2 overflow-hidden flex-grow-1 ticket-cat-trigger-content"></span>' +
+                '<i class="bi bi-chevron-down ticket-cat-chevron"></i>' +
+            '</button>'
+        );
+        var $menu = $(
+            '<div class="dropdown-menu ticket-cat-menu" aria-labelledby="' + esc(triggerId) + '">' +
+                '<input type="text" class="ticket-cat-search d-none" placeholder="Search category...">' +
+                '<div class="ticket-cat-list custom-scrollbar"></div>' +
+            '</div>'
+        );
+
+        $sel.addClass('ticket-cat-select-native');
+        $wrap.insertAfter($sel);
+        $wrap.append($trigger).append($menu);
+
+        function renderOptions() {
+            var $list = $menu.find('.ticket-cat-list').empty();
+            var $search = $menu.find('.ticket-cat-search');
+            var opts = $sel.find('option').filter(function() { return $(this).val() !== ''; });
+            $search.toggleClass('d-none', opts.length < 6).val('');
+
+            if (!opts.length) {
+                $list.append('<div class="text-center text-slate-400 py-2" style="font-size:12px;">No categories available</div>');
+            } else {
+                var curVal = String($sel.val() || '');
+                opts.each(function() {
+                    var val = String($(this).val());
+                    var text = $(this).text();
+                    var meta = getCategoryMeta(text);
+                    var isSel = (val === curVal);
+                    var $item = $(
+                        '<button type="button" class="ticket-cat-item' + (isSel ? ' active' : '') + '" data-value="' + esc(val) + '">' +
+                            '<span class="d-flex align-items-center gap-2 overflow-hidden">' +
+                                '<span class="ticket-cat-icon" style="background:' + meta.bg + ';color:' + meta.color + ';"><i class="bi ' + meta.icon + '"></i></span>' +
+                                '<span class="text-truncate">' + esc(text) + '</span>' +
+                            '</span>' +
+                            '<i class="bi bi-check-circle-fill text-primary flex-shrink-0 ' + (isSel ? '' : 'd-none') + '" style="font-size:14px;"></i>' +
+                        '</button>'
+                    );
+                    $list.append($item);
+                });
+            }
+            syncSelected();
+        }
+
+        function syncSelected() {
+            var curVal = String($sel.val() || '');
+            var $selOpt = $sel.find('option:selected');
+            var label = ($selOpt.length && curVal !== '') ? $selOpt.text() : 'Select Category...';
+            var $content = $trigger.find('.ticket-cat-trigger-content');
+
+            if (curVal !== '') {
+                var meta = getCategoryMeta(label);
+                $content.html(
+                    '<span class="ticket-cat-trigger-badge" style="background:' + meta.bg + ';color:' + meta.color + ';"><i class="bi ' + meta.icon + '"></i></span>' +
+                    '<span class="text-truncate fw-semibold">' + esc(label) + '</span>'
+                );
+            } else {
+                $content.html('<span class="text-slate-400 text-truncate">' + esc(label) + '</span>');
+            }
+
+            $menu.find('.ticket-cat-item').each(function() {
+                var match = String($(this).data('value')) === curVal;
+                $(this).toggleClass('active', match);
+                $(this).find('.bi-check-circle-fill').toggleClass('d-none', !match);
+            });
+        }
+
+        $menu.on('click', '.ticket-cat-item', function() {
+            var val = String($(this).data('value'));
+            $sel.val(val).trigger('change');
+            syncSelected();
+        });
+
+        $menu.on('click', '.ticket-cat-search', function(e) {
+            e.stopPropagation();
+        });
+        $menu.on('input', '.ticket-cat-search', function() {
+            var q = $.trim($(this).val()).toLowerCase();
+            $menu.find('.ticket-cat-item').each(function() {
+                var txt = $(this).text().toLowerCase();
+                $(this).toggleClass('d-none', q !== '' && txt.indexOf(q) === -1);
+            });
+        });
+
+        $trigger.on('show.bs.dropdown', function() {
+            syncSelected();
+        });
+        $trigger.on('shown.bs.dropdown', function() {
+            var $s = $menu.find('.ticket-cat-search');
+            if (!$s.hasClass('d-none')) $s.focus();
+        });
+
+        $sel.on('change.ticketCat', syncSelected);
+        $sel.closest('form').on('reset.ticketCat', function() {
+            setTimeout(syncSelected, 0);
+        });
+
+        if (typeof MutationObserver !== 'undefined') {
+            var obs = new MutationObserver(function() {
+                renderOptions();
+            });
+            obs.observe($sel[0], { childList: true });
+        }
+
+        $sel.data('syncTicketCatUI', syncSelected);
+        renderOptions();
+    }
+
+    function initAll() {
+        $('#categorySelect, #ctmTicketCategory').each(function() {
+            enhanceSelect($(this));
+        });
+
+        $(document).off('click.ticketCatSync', '.ctm-edit-ticket-btn, #ctmNewTicketToggleBtn, #ctmEmptyNewBtn, #ctmCancelFormBtn, #ctmFormCancelBtn, .view-tickets')
+            .on('click.ticketCatSync', '.ctm-edit-ticket-btn, #ctmNewTicketToggleBtn, #ctmEmptyNewBtn, #ctmCancelFormBtn, #ctmFormCancelBtn, .view-tickets', function() {
+                setTimeout(function() {
+                    $('#categorySelect, #ctmTicketCategory').each(function() {
+                        var fn = $(this).data('syncTicketCatUI');
+                        if (typeof fn === 'function') fn();
+                    });
+                }, 20);
+            });
+    }
+
+    return {
+        initAll: initAll
+    };
+})();
 
 // Shared Inactive Date & Disconnected Move helpers across Customer portals
 window.BillsoftInactive = (function() {
