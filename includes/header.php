@@ -4,7 +4,34 @@ require_once __DIR__ . '/auth.php';
 
 $header_company_name = 'My Company';
 $header_company_logo = '';
-if (isset($conn)) {
+$header_inactive_alerts = [];
+$header_inactive_today_count = 0;
+$header_inactive_total_count = 0;
+
+$script_path_hdr = $_SERVER['SCRIPT_NAME'] ?? '';
+$portal_customer_url = 'customer.php';
+if (strpos($script_path_hdr, '/owner/') !== false) {
+    $portal_customer_url = $base_path . 'owner/customer.php';
+} elseif (strpos($script_path_hdr, '/manager/') !== false) {
+    $portal_customer_url = $base_path . 'manager/customer.php';
+} elseif (strpos($script_path_hdr, '/nocportal/') !== false) {
+    $portal_customer_url = $base_path . 'nocportal/customer.php';
+} elseif (strpos($script_path_hdr, '/billingportal/') !== false) {
+    $portal_customer_url = $base_path . 'billingportal/customer.php';
+} elseif (strpos($script_path_hdr, '/transmission/') !== false) {
+    $portal_customer_url = $base_path . 'transmission/customer.php';
+} elseif (strpos($script_path_hdr, '/txbill/') !== false) {
+    $portal_customer_url = $base_path . 'txbill/customer.php';
+} elseif (strpos($script_path_hdr, '/defaultportal/') !== false) {
+    $portal_customer_url = $base_path . 'defaultportal/customer.php';
+} else {
+    $portal_customer_url = $base_path . 'customer.php';
+}
+$portal_disc_url = (strpos($script_path_hdr, '/owner/') !== false)
+    ? ($base_path . 'owner/disconnected_customers.php')
+    : ($base_path . 'disconnected_customers.php');
+
+if (isset($conn) && $conn instanceof mysqli) {
     $c_res_hdr = $conn->query("SELECT company_name, logo_path FROM company_tbl LIMIT 1");
     if ($c_res_hdr && $c_res_hdr->num_rows > 0) {
         $c_row_hdr = $c_res_hdr->fetch_assoc();
@@ -13,8 +40,39 @@ if (isset($conn)) {
             $header_company_logo = $base_path . htmlspecialchars($c_row_hdr['logo_path']);
         }
     }
+
+    if (isset($_SESSION['user_id'])) {
+        $alert_cnt_res = @$conn->query("SELECT 
+                COUNT(*) AS total_due,
+                SUM(CASE WHEN inactive_effective_date = CURDATE() THEN 1 ELSE 0 END) AS today_due
+            FROM customer_tbl 
+            WHERE LOWER(COALESCE(status, 'Active')) = 'inactive' 
+              AND inactive_effective_date IS NOT NULL 
+              AND inactive_effective_date <= CURDATE()");
+        if ($alert_cnt_res && ($ac = $alert_cnt_res->fetch_assoc())) {
+            $header_inactive_total_count = intval($ac['total_due'] ?? 0);
+            $header_inactive_today_count = intval($ac['today_due'] ?? 0);
+        }
+
+        if ($header_inactive_total_count > 0) {
+            $alert_list_res = @$conn->query("SELECT c.id, c.name, c.username, c.phone, c.inactive_date, c.inactive_effective_date, a.area_name
+                FROM customer_tbl c
+                LEFT JOIN area_tbl a ON c.area_id = a.id
+                WHERE LOWER(COALESCE(c.status, 'Active')) = 'inactive'
+                  AND c.inactive_effective_date IS NOT NULL
+                  AND c.inactive_effective_date <= CURDATE()
+                ORDER BY (c.inactive_effective_date = CURDATE()) DESC, c.inactive_effective_date DESC, c.id DESC
+                LIMIT 15");
+            if ($alert_list_res) {
+                while ($ar = $alert_list_res->fetch_assoc()) {
+                    $header_inactive_alerts[] = $ar;
+                }
+            }
+        }
+    }
 }
 $header_company_initials = strtoupper(substr($header_company_name, 0, 2));
+$today_ymd_hdr = date('Y-m-d');
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -100,12 +158,66 @@ $header_company_initials = strtoupper(substr($header_company_name, 0, 2));
             </div>
 
             <!-- Notifications -->
-            <a href="#" class="text-slate-500 position-relative fs-5 hover-slate-900 transition-colors">
-                <i class="bi bi-bell"></i>
-                <span class="position-absolute top-0 start-100 translate-middle p-1 bg-danger border border-white rounded-circle">
-                    <span class="visually-hidden">New alerts</span>
-                </span>
-            </a>
+            <div class="dropdown">
+                <a href="#" id="headerAlertBtn" class="text-slate-500 position-relative fs-5 hover-slate-900 transition-colors text-decoration-none d-inline-flex align-items-center" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="Inactive Customer Alerts">
+                    <i class="bi bi-bell"></i>
+                    <span id="headerAlertBadge" class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger border border-white <?= $header_inactive_total_count > 0 ? '' : 'd-none' ?>" style="font-size: 9px; padding: 3px 5px; min-width: 17px;">
+                        <?= $header_inactive_total_count > 99 ? '99+' : $header_inactive_total_count ?>
+                    </span>
+                </a>
+                <div class="dropdown-menu dropdown-menu-end shadow-lg border-slate-200 rounded-4 p-0 mt-2 header-alert-dropdown" id="headerAlertDropdownMenu" style="width: 340px; max-width: 92vw;">
+                    <div class="d-flex justify-content-between align-items-center px-3 py-2.5 border-bottom border-slate-100 bg-slate-50 rounded-top-4">
+                        <div class="d-flex align-items-center gap-2">
+                            <i class="bi bi-bell-fill text-danger" style="font-size: 13px;"></i>
+                            <span class="fw-bold text-slate-800" style="font-size: 12.5px;">Inactive Schedule Alerts</span>
+                        </div>
+                        <span id="headerAlertCountPill" class="badge bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25 rounded-pill" style="font-size: 10px;">
+                            <?= $header_inactive_today_count ?> Today / <?= $header_inactive_total_count ?> Due
+                        </span>
+                    </div>
+                    <div id="headerAlertList" class="custom-scrollbar" style="max-height: 300px; overflow-y: auto;">
+                        <?php if (empty($header_inactive_alerts)): ?>
+                        <div class="text-center py-4 px-3 text-slate-400">
+                            <i class="bi bi-check2-circle fs-3 d-block mb-1 text-success opacity-75"></i>
+                            <div style="font-size: 12px; font-weight: 500;">No move notifications due today.</div>
+                        </div>
+                        <?php else: ?>
+                            <?php foreach ($header_inactive_alerts as $al): 
+                                $isTodayAl = ($al['inactive_effective_date'] === $today_ymd_hdr);
+                                $alUrl = $portal_customer_url . '?stat_filter=' . ($isTodayAl ? 'today-inactive' : 'status-inactive');
+                            ?>
+                            <a href="<?= htmlspecialchars($alUrl) ?>" class="dropdown-item px-3 py-2 border-bottom border-slate-100 d-flex justify-content-between align-items-start gap-2 text-wrap">
+                                <div class="overflow-hidden">
+                                    <div class="fw-semibold text-slate-800 text-truncate" style="font-size: 12.5px;"><?= htmlspecialchars($al['name']) ?></div>
+                                    <div class="text-slate-500 text-truncate" style="font-size: 11px;">
+                                        <span class="fw-medium"><?= htmlspecialchars($al['username'] ?? '-') ?></span>
+                                        <?php if (!empty($al['inactive_date'])): ?> &bull; Set: <?= date('d M', strtotime($al['inactive_date'])) ?><?php endif; ?>
+                                    </div>
+                                </div>
+                                <div class="text-end flex-shrink-0">
+                                    <?php if ($isTodayAl): ?>
+                                    <span class="badge bg-danger" style="font-size: 9.5px;">Today Move</span>
+                                    <?php else: ?>
+                                    <span class="badge bg-warning text-dark" style="font-size: 9.5px;"><?= date('d M', strtotime($al['inactive_effective_date'])) ?></span>
+                                    <?php endif; ?>
+                                    <div class="text-slate-400 mt-0.5" style="font-size: 9.5px;">Effective Move</div>
+                                </div>
+                            </a>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center px-3 py-2 border-top border-slate-100 bg-slate-50 rounded-bottom-4" style="font-size: 11.5px;">
+                        <a href="<?= htmlspecialchars($portal_customer_url) ?>?stat_filter=today-inactive" class="text-primary fw-semibold text-decoration-none">
+                            <i class="bi bi-calendar-x me-1"></i>Today Inactive
+                        </a>
+                        <?php if (function_exists('is_owner_portal_user') && is_owner_portal_user()): ?>
+                        <a href="<?= htmlspecialchars($portal_disc_url) ?>" class="text-danger fw-semibold text-decoration-none">
+                            <i class="bi bi-person-dash me-1"></i>Disconnected List
+                        </a>
+                        <?php endif; ?>
+                    </div>
+                </div>
+            </div>
 
             <!-- User Dropdown -->
             <div class="dropdown d-none d-md-block">
@@ -144,6 +256,61 @@ $header_company_initials = strtoupper(substr($header_company_name, 0, 2));
             syncThemeUI(next);
         });
     })();
+
+    window.refreshHeaderInactiveAlerts = function() {
+        var endpoint = <?= json_encode($base_path . 'ajax/get_header_alerts.php') ?>;
+        var portalCustomerUrl = <?= json_encode($portal_customer_url) ?>;
+        function escHtml(s) {
+            return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        }
+        fetch(endpoint, { credentials: 'same-origin' })
+            .then(function(r) { return r.json(); })
+            .then(function(res) {
+                if (!res || res.status !== 'success') return;
+                var badge = document.getElementById('headerAlertBadge');
+                var pill = document.getElementById('headerAlertCountPill');
+                var list = document.getElementById('headerAlertList');
+                var total = parseInt(res.total_due || 0, 10);
+                var today = parseInt(res.today_due || 0, 10);
+                if (badge) {
+                    if (total > 0) {
+                        badge.textContent = total > 99 ? '99+' : String(total);
+                        badge.classList.remove('d-none');
+                    } else {
+                        badge.textContent = '0';
+                        badge.classList.add('d-none');
+                    }
+                }
+                if (pill) {
+                    pill.textContent = today + ' Today / ' + total + ' Due';
+                }
+                if (list) {
+                    var alerts = res.alerts || [];
+                    if (!alerts.length) {
+                        list.innerHTML = '<div class="text-center py-4 px-3 text-slate-400">' +
+                            '<i class="bi bi-check2-circle fs-3 d-block mb-1 text-success opacity-75"></i>' +
+                            '<div style="font-size: 12px; font-weight: 500;">No move notifications due today.</div>' +
+                            '</div>';
+                    } else {
+                        list.innerHTML = alerts.map(function(al) {
+                            var url = portalCustomerUrl + '?stat_filter=' + (al.is_today ? 'today-inactive' : 'status-inactive');
+                            var badgeHtml = al.is_today
+                                ? '<span class="badge bg-danger" style="font-size: 9.5px;">Today Move</span>'
+                                : '<span class="badge bg-warning text-dark" style="font-size: 9.5px;">' + escHtml(al.effective_date_fmt) + '</span>';
+                            var setHtml = al.inactive_date_fmt ? (' &bull; Set: ' + escHtml(al.inactive_date_fmt)) : '';
+                            return '<a href="' + escHtml(url) + '" class="dropdown-item px-3 py-2 border-bottom border-slate-100 d-flex justify-content-between align-items-start gap-2 text-wrap">' +
+                                '<div class="overflow-hidden">' +
+                                    '<div class="fw-semibold text-slate-800 text-truncate" style="font-size: 12.5px;">' + escHtml(al.name) + '</div>' +
+                                    '<div class="text-slate-500 text-truncate" style="font-size: 11px;"><span class="fw-medium">' + escHtml(al.username || '-') + '</span>' + setHtml + '</div>' +
+                                '</div>' +
+                                '<div class="text-end flex-shrink-0">' + badgeHtml + '<div class="text-slate-400 mt-0.5" style="font-size: 9.5px;">Effective Move</div></div>' +
+                            '</a>';
+                        }).join('');
+                    }
+                }
+            })
+            .catch(function() {});
+    };
     </script>
 
     <div class="main-container d-flex flex-grow-1" style="margin-top: 60px;">

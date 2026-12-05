@@ -165,6 +165,13 @@ $company_initials = strtoupper(substr($company_name, 0, 2));
                             <i class="bi bi-people"></i> <span>Customer</span>
                         </a>
                     </li>
+                    <?php if (function_exists('is_owner_portal_user') && is_owner_portal_user()): ?>
+                    <li class="nav-item mb-1">
+                        <a href="<?php echo $base_path; ?>disconnected_customers.php" class="nav-link <?php echo (isset($active_menu) && $active_menu == 'disconnected_customers') ? 'active' : ''; ?>">
+                            <i class="bi bi-person-dash"></i> <span>Disconnected</span>
+                        </a>
+                    </li>
+                    <?php endif; ?>
                     <?php endif; ?>
                     <?php if (!$is_manager && has_permission('connection_request_view')): ?>
                     <li class="nav-item mb-1">

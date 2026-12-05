@@ -72,6 +72,8 @@ if ($statFilter === 'status-paid') {
     $where[] = "c.pppoe_status = 'disable'";
 } elseif ($statFilter === 'status-inactive') {
     $where[] = "LOWER(COALESCE(c.status, 'Active')) = 'inactive'";
+} elseif ($statFilter === 'today-inactive') {
+    $where[] = "LOWER(COALESCE(c.status, 'Active')) = 'inactive' AND (c.inactive_date = CURDATE() OR c.inactive_effective_date = CURDATE())";
 } elseif ($statFilter === 'special-user') {
     $where[] = 'c.is_special = 1';
 } elseif ($statFilter === 'free-connection') {
@@ -174,7 +176,9 @@ if ($params) {
 }
 
 // Data query
-$dataSql = "SELECT c.*, a.area_name, s.subarea_name, h.device_name AS router_name, p.given_name AS package_name
+$dataSql = "SELECT c.*, a.area_name, s.subarea_name, h.device_name AS router_name, p.given_name AS package_name,
+    CASE WHEN c.onu_sn IS NOT NULL AND c.onu_sn != '' AND LOWER(c.onu_sn) NOT LIKE 'customer-%'
+         AND EXISTS(SELECT 1 FROM store_tbl st WHERE st.barcode_id = c.onu_sn) THEN 1 ELSE 0 END AS is_store_onu
     $baseJoin
     WHERE $whereStr
     ORDER BY $orderBy $orderDir
@@ -246,8 +250,21 @@ while ($row = $result->fetch_assoc()) {
 
     // Col 7: Status
     $isInactive = (isset($row['status']) && strcasecmp($row['status'], 'Inactive') === 0);
+    $inactiveDateHtml = '';
+    if ($isInactive) {
+        if (!empty($row['inactive_date'])) {
+            $inactiveDateHtml .= '<div class="text-slate-500 mt-1" style="font-size:9.5px;"><i class="bi bi-calendar-check me-1"></i>Set: ' . date('d M Y', strtotime($row['inactive_date'])) . '</div>';
+        }
+        if (!empty($row['inactive_effective_date'])) {
+            $effDue = ($row['inactive_effective_date'] <= date('Y-m-d'));
+            $effLabel = ($row['inactive_effective_date'] === date('Y-m-d')) ? 'Move Today' : ('Move: ' . date('d M Y', strtotime($row['inactive_effective_date'])));
+            $inactiveDateHtml .= $effDue
+                ? '<div class="mt-1"><span class="badge bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25" style="font-size:9.5px;"><i class="bi bi-bell-fill me-1"></i>' . $effLabel . '</span></div>'
+                : '<div class="text-slate-500 mt-0.5" style="font-size:9.5px;"><i class="bi bi-calendar-x me-1"></i>' . $effLabel . '</div>';
+        }
+    }
     $inactiveBadge = $isInactive 
-        ? '<div class="mb-1 customer-inactive-badge"><span class="badge bg-secondary text-white px-2 py-1" style="font-size:10.5px;border-radius:4px;font-weight:600;"><i class="bi bi-person-x-fill me-1"></i>Inactive</span></div>' 
+        ? '<div class="mb-1 customer-inactive-badge"><span class="badge bg-secondary text-white px-2 py-1" style="font-size:10.5px;border-radius:4px;font-weight:600;"><i class="bi bi-person-x-fill me-1"></i>Inactive</span>' . $inactiveDateHtml . '</div>' 
         : '';
 
     $col7 = '<span class="d-none">status-' . strtolower($statusText) . ' ' . ($pppoeDisabled ? 'pppoe-disabled' : 'pppoe-enabled') . ' ' . ($isInactive ? 'status-inactive' : 'status-active') . '</span>'
@@ -258,10 +275,11 @@ while ($row = $result->fetch_assoc()) {
           . '</div>';
 
     // Col 8: Action
-    $canEdit    = has_permission('customer_edit');
-    $canDelete  = has_permission('customer_delete');
-    $canLedger  = has_permission('customer_ledger');
-    $canSupport = has_permission('support_ticket_view');
+    $canEdit      = has_permission('customer_edit');
+    $canDelete    = has_permission('customer_delete');
+    $canLedger    = has_permission('customer_ledger');
+    $canSupport   = has_permission('support_ticket_view');
+    $isOwnerUser  = function_exists('is_owner_portal_user') ? is_owner_portal_user() : false;
     $col8 = '';
     if ($actionMode === 'ledger_only') {
         if ($canLedger) {
@@ -278,15 +296,18 @@ while ($row = $result->fetch_assoc()) {
             }
             $col8 .= '</div>';
         }
-    } elseif ($canEdit || $canDelete || $canLedger || $canSupport) {
+    } elseif ($canEdit || $canDelete || $canLedger || $canSupport || ($isOwnerUser && $isInactive)) {
         $ledgerItem  = $canLedger  ? '<li><a href="javascript:void(0)" class="dropdown-item d-flex align-items-center gap-2 view-ledger" data-id="' . $row['id'] . '"><i class="bi bi-wallet2 text-primary" style="width:18px;font-size:14px;text-align:center;"></i><span>Customer Ledger</span></a></li>' : '';
         $editItem    = $canEdit    ? '<li><a href="javascript:void(0)" class="dropdown-item d-flex align-items-center gap-2 edit-customer" data-id="' . $row['id'] . '"><i class="bi bi-pencil-square text-success" style="width:18px;font-size:14px;text-align:center;"></i><span>Edit Customer</span></a></li>' : '';
         $ticketItem  = '<li><a href="javascript:void(0)" class="dropdown-item d-flex align-items-center gap-2 view-tickets" data-id="' . $row['id'] . '" data-name="' . htmlspecialchars($row['name'], ENT_QUOTES) . '" data-username="' . htmlspecialchars($row['username'], ENT_QUOTES) . '"><i class="bi bi-ticket-detailed text-warning" style="width:18px;font-size:14px;text-align:center;"></i><span>Ticket</span></a></li>';
+        $disconnectItem = ($isOwnerUser && $isInactive)
+            ? '<li><hr class="dropdown-divider my-1"></li><li><a href="javascript:void(0)" class="dropdown-item d-flex align-items-center gap-2 text-warning-emphasis move-disconnected-customer" data-id="' . $row['id'] . '" data-name="' . htmlspecialchars($row['name'], ENT_QUOTES) . '" data-username="' . htmlspecialchars($row['username'] ?? '', ENT_QUOTES) . '" data-inactive-date="' . htmlspecialchars($row['inactive_date'] ?? '', ENT_QUOTES) . '" data-effective-date="' . htmlspecialchars($row['inactive_effective_date'] ?? '', ENT_QUOTES) . '" data-onu-sn="' . htmlspecialchars($row['onu_sn'] ?? '', ENT_QUOTES) . '" data-is-store-onu="' . intval($row['is_store_onu'] ?? 0) . '"><i class="bi bi-box-arrow-right text-warning" style="width:18px;font-size:14px;text-align:center;"></i><span>Move to Disconnected</span></a></li>'
+            : '';
         $deleteItem  = $canDelete  ? '<li><hr class="dropdown-divider my-1"></li><li><a href="javascript:void(0)" class="dropdown-item d-flex align-items-center gap-2 text-danger delete-customer" data-id="' . $row['id'] . '" data-name="' . htmlspecialchars($row['name'], ENT_QUOTES) . '" data-username="' . htmlspecialchars($row['username'], ENT_QUOTES) . '"><i class="bi bi-trash-fill text-danger" style="width:18px;font-size:14px;text-align:center;"></i><span>Delete Customer</span></a></li>' : '';
         $col8 = '<div class="dropdown d-inline-block">'
               . '<button type="button" class="btn btn-sm customer-action-btn shadow-sm" data-bs-toggle="dropdown" data-bs-display="static" aria-expanded="false" title="Customer Actions"><i class="bi bi-three-dots-vertical"></i></button>'
               . '<ul class="dropdown-menu dropdown-menu-end customer-action-dropdown shadow-lg border-0">'
-              . $ledgerItem . $editItem . $ticketItem . $deleteItem
+              . $ledgerItem . $editItem . $ticketItem . $disconnectItem . $deleteItem
               . '</ul></div>';
     }
 

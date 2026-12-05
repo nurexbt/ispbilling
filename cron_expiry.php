@@ -85,8 +85,8 @@ if ($result && $result->num_rows > 0) {
                     if (isset($response['!trap'])) {
                         $errors[] = "Router API Error for {$customer['username']}: " . ($response['!trap'][0]['message'] ?? 'Unknown');
                     } else {
-                        // Update database status
-                        $stmt = $conn->prepare("UPDATE customer_tbl SET pppoe_status = 'disable', status = 'Inactive' WHERE id = ?");
+                        // Update database status (preserve inactive_date when marked Inactive)
+                        $stmt = $conn->prepare("UPDATE customer_tbl SET pppoe_status = 'disable', status = 'Inactive', inactive_date = COALESCE(inactive_date, CURDATE()) WHERE id = ?");
                         $stmt->bind_param("i", $customer['id']);
                         $stmt->execute();
                         $stmt->close();

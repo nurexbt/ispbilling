@@ -71,6 +71,11 @@ $company_initials = strtoupper(substr($company_name, 0, 2));
                         </a>
                     </li>
                     <li class="nav-item mb-1">
+                        <a href="disconnected_customers.php" class="nav-link <?php echo (isset($active_menu) && $active_menu == 'disconnected_customers') ? 'active' : ''; ?>">
+                            <i class="bi bi-person-dash"></i> <span>Disconnected Customers</span>
+                        </a>
+                    </li>
+                    <li class="nav-item mb-1">
                         <a href="connection_request.php" class="nav-link <?php echo (isset($active_menu) && $active_menu == 'connection_request') ? 'active' : ''; ?>">
                             <i class="bi bi-router"></i> <span>Connection Request</span>
                         </a>

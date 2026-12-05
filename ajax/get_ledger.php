@@ -11,7 +11,9 @@ if (!$customer_id) {
 
 // Get customer details
 $stmt = $conn->prepare("
-    SELECT c.name, c.status, c.previous_due, c.advance_payment, c.pppoe_status, c.username, c.password, c.phone, c.address, c.nid_no, c.onu_sn, c.onu_submitted_by, c.package_price, c.discount, c.connection_date, c.billing_date, c.payment_cycle_date, c.router_id, c.promise_date, c.note, p.given_name as package_name, a.area_name, s.subarea_name
+    SELECT c.name, c.status, c.inactive_date, c.inactive_effective_date, c.previous_due, c.advance_payment, c.pppoe_status, c.username, c.password, c.phone, c.address, c.nid_no, c.onu_sn, c.onu_submitted_by, c.package_price, c.discount, c.connection_date, c.billing_date, c.payment_cycle_date, c.router_id, c.promise_date, c.note, p.given_name as package_name, a.area_name, s.subarea_name,
+    CASE WHEN c.onu_sn IS NOT NULL AND c.onu_sn != '' AND LOWER(c.onu_sn) NOT LIKE 'customer-%'
+         AND EXISTS(SELECT 1 FROM store_tbl st WHERE st.barcode_id = c.onu_sn) THEN 1 ELSE 0 END AS is_store_onu
     FROM customer_tbl c
     LEFT JOIN package_tbl p ON c.package_id = p.id
     LEFT JOIN area_tbl a ON c.area_id = a.id
@@ -76,6 +78,8 @@ echo json_encode([
     'data' => [
         'name' => $customer['name'],
         'status_val' => $customer['status'] ?? 'Active',
+        'inactive_date' => $customer['inactive_date'] ?? null,
+        'inactive_effective_date' => $customer['inactive_effective_date'] ?? null,
         'pppoe_status' => $customer['pppoe_status'],
         'promise_date' => $customer['promise_date'],
         'phone' => $customer['phone'],
@@ -84,6 +88,7 @@ echo json_encode([
         'subarea_name' => $customer['subarea_name'],
         'nid_no' => $customer['nid_no'],
         'onu_sn' => $customer['onu_sn'],
+        'is_store_onu' => intval($customer['is_store_onu'] ?? 0),
         'onu_submitted_by' => $customer['onu_submitted_by'],
         'note' => $customer['note'],
         'username' => $customer['username'],

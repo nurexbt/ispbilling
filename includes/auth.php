@@ -69,6 +69,22 @@ function get_current_user_name($conn) {
     return 'System';
 }
 
+function is_owner_portal_user() {
+    if (isset($_SESSION['role_name']) && in_array(strtolower(trim($_SESSION['role_name'])), ['owner', 'sysadmin'], true)) {
+        return true;
+    }
+    if (isset($_SESSION['permissions'])) {
+        $perms = $_SESSION['permissions'];
+        if (is_string($perms)) {
+            $perms = json_decode($perms, true);
+        }
+        if (!empty($perms['owner_full_access'])) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // Function to check if user has a specific permission
 function has_permission($permission_key) {
     if (isset($_SESSION['role_name']) && (strtolower($_SESSION['role_name']) === 'sysadmin' || strtolower($_SESSION['role_name']) === 'owner')) {
@@ -233,7 +249,7 @@ if ($current_script == 'index.php') {
 }
 
 // Auto-check and ensure all required schema columns exist across tables (zero downtime on server deploy)
-if (isset($conn) && $conn instanceof mysqli && empty($_SESSION['__schema_verified_v3'])) {
+if (isset($conn) && $conn instanceof mysqli && empty($_SESSION['__schema_verified_v6'])) {
     try {
         // connection_request_tbl
         $chk_cr = $conn->query("SHOW COLUMNS FROM connection_request_tbl LIKE 'customer_id'");
@@ -257,6 +273,84 @@ if (isset($conn) && $conn instanceof mysqli && empty($_SESSION['__schema_verifie
         $chk_cos = $conn->query("SHOW COLUMNS FROM customer_tbl LIKE 'onu_submitted_by'");
         if ($chk_cos && $chk_cos->num_rows === 0) {
             @$conn->query("ALTER TABLE customer_tbl ADD COLUMN onu_submitted_by VARCHAR(100) DEFAULT NULL AFTER onu_sn");
+        }
+        $chk_cind = $conn->query("SHOW COLUMNS FROM customer_tbl LIKE 'inactive_date'");
+        if ($chk_cind && $chk_cind->num_rows === 0) {
+            @$conn->query("ALTER TABLE customer_tbl ADD COLUMN inactive_date DATE DEFAULT NULL AFTER status");
+        }
+        $chk_ceff = $conn->query("SHOW COLUMNS FROM customer_tbl LIKE 'inactive_effective_date'");
+        if ($chk_ceff && $chk_ceff->num_rows === 0) {
+            @$conn->query("ALTER TABLE customer_tbl ADD COLUMN inactive_effective_date DATE DEFAULT NULL AFTER inactive_date");
+        }
+
+        // disconnected_customer_tbl (archived customers moved manually by Owner)
+        @$conn->query("CREATE TABLE IF NOT EXISTS disconnected_customer_tbl (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            original_customer_id INT(11) NOT NULL,
+            name VARCHAR(150) NOT NULL,
+            nid_no VARCHAR(100) DEFAULT NULL,
+            phone VARCHAR(20) DEFAULT NULL,
+            email VARCHAR(100) DEFAULT NULL,
+            onu_sn VARCHAR(100) DEFAULT NULL,
+            is_existing_customer TINYINT(1) DEFAULT 0,
+            previous_due DECIMAL(10,2) DEFAULT 0.00,
+            area_id INT(11) DEFAULT NULL,
+            subarea_id INT(11) DEFAULT NULL,
+            area_name VARCHAR(100) DEFAULT NULL,
+            subarea_name VARCHAR(100) DEFAULT NULL,
+            address TEXT DEFAULT NULL,
+            router_id INT(11) DEFAULT NULL,
+            package_id INT(11) DEFAULT NULL,
+            router_name VARCHAR(100) DEFAULT NULL,
+            package_name VARCHAR(150) DEFAULT NULL,
+            username VARCHAR(100) DEFAULT NULL,
+            password VARCHAR(100) DEFAULT NULL,
+            package_price DECIMAL(10,2) DEFAULT 0.00,
+            discount DECIMAL(10,2) DEFAULT 0.00,
+            is_special TINYINT(1) DEFAULT 0,
+            connection_date DATE DEFAULT NULL,
+            promise_date DATE DEFAULT NULL,
+            billing_date DATE DEFAULT NULL,
+            payment_cycle_date DATE DEFAULT NULL,
+            connection_fee DECIMAL(10,2) DEFAULT 0.00,
+            deposit DECIMAL(10,2) DEFAULT 0.00,
+            advance_payment DECIMAL(10,2) DEFAULT 0.00,
+            total_paid DECIMAL(10,2) DEFAULT 0.00,
+            pppoe_status ENUM('enable','disable') DEFAULT 'disable',
+            note TEXT DEFAULT NULL,
+            status ENUM('Active','Inactive','Disconnected') DEFAULT 'Inactive',
+            inactive_date DATE DEFAULT NULL,
+            inactive_effective_date DATE DEFAULT NULL,
+            is_special_user TINYINT(1) DEFAULT 0,
+            original_created_at TIMESTAMP NULL DEFAULT NULL,
+            onu_submitted_by VARCHAR(100) DEFAULT NULL,
+            disconnected_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            disconnected_by VARCHAR(100) DEFAULT NULL,
+            disconnect_note TEXT DEFAULT NULL,
+            onu_returned TINYINT(1) DEFAULT 0,
+            onu_return_reason VARCHAR(50) DEFAULT NULL,
+            fiber_returned TINYINT(1) DEFAULT 0,
+            KEY idx_disc_orig_id (original_customer_id),
+            KEY idx_disc_username (username),
+            KEY idx_disc_inactive_date (inactive_date),
+            KEY idx_disc_at (disconnected_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci");
+
+        $chk_deff = $conn->query("SHOW COLUMNS FROM disconnected_customer_tbl LIKE 'inactive_effective_date'");
+        if ($chk_deff && $chk_deff->num_rows === 0) {
+            @$conn->query("ALTER TABLE disconnected_customer_tbl ADD COLUMN inactive_effective_date DATE DEFAULT NULL AFTER inactive_date");
+        }
+        $chk_d_onuret = $conn->query("SHOW COLUMNS FROM disconnected_customer_tbl LIKE 'onu_returned'");
+        if ($chk_d_onuret && $chk_d_onuret->num_rows === 0) {
+            @$conn->query("ALTER TABLE disconnected_customer_tbl ADD COLUMN onu_returned TINYINT(1) DEFAULT 0 AFTER disconnect_note");
+        }
+        $chk_d_onursn = $conn->query("SHOW COLUMNS FROM disconnected_customer_tbl LIKE 'onu_return_reason'");
+        if ($chk_d_onursn && $chk_d_onursn->num_rows === 0) {
+            @$conn->query("ALTER TABLE disconnected_customer_tbl ADD COLUMN onu_return_reason VARCHAR(50) DEFAULT NULL AFTER onu_returned");
+        }
+        $chk_d_fib = $conn->query("SHOW COLUMNS FROM disconnected_customer_tbl LIKE 'fiber_returned'");
+        if ($chk_d_fib && $chk_d_fib->num_rows === 0) {
+            @$conn->query("ALTER TABLE disconnected_customer_tbl ADD COLUMN fiber_returned TINYINT(1) DEFAULT 0 AFTER onu_return_reason");
         }
 
         // store_tbl
@@ -297,11 +391,13 @@ if (isset($conn) && $conn instanceof mysqli && empty($_SESSION['__schema_verifie
 
         // Performance indexes for customer_tbl server-side DataTables search/filter/sort
         $customerIndexes = [
-            'idx_cust_name'         => 'name',
-            'idx_cust_username'     => 'username',
-            'idx_cust_phone'        => 'phone',
-            'idx_cust_billing_date' => 'billing_date',
-            'idx_cust_pppoe'        => 'pppoe_status',
+            'idx_cust_name'          => 'name',
+            'idx_cust_username'      => 'username',
+            'idx_cust_phone'         => 'phone',
+            'idx_cust_billing_date'  => 'billing_date',
+            'idx_cust_pppoe'         => 'pppoe_status',
+            'idx_cust_inactive_date'     => 'inactive_date',
+            'idx_cust_inactive_eff_date' => 'inactive_effective_date',
         ];
         foreach ($customerIndexes as $idxName => $colExpr) {
             $chk_idx = $conn->query("SHOW INDEX FROM customer_tbl WHERE Key_name = '$idxName'");
@@ -311,7 +407,7 @@ if (isset($conn) && $conn instanceof mysqli && empty($_SESSION['__schema_verifie
         }
 
         if (session_status() === PHP_SESSION_ACTIVE) {
-            $_SESSION['__schema_verified_v3'] = true;
+            $_SESSION['__schema_verified_v6'] = true;
         }
     } catch (Throwable $e) {
         // Suppress to ensure requests continue smoothly

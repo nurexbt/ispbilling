@@ -27,10 +27,11 @@ $tomorrow_count = $conn->query($tomorrow_query)->fetch_assoc()['count'] ?? 0;
 $next7_query = "SELECT COUNT(id) as count FROM customer_tbl WHERE billing_date BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 7 DAY)";
 $next7_count = $conn->query($next7_query)->fetch_assoc()['count'] ?? 0;
 
-// Bottom Summary Card Counts (Inactive, Special & Free)
-$b_stats_res = $conn->query("SELECT SUM(CASE WHEN LOWER(COALESCE(status, 'Active')) = 'inactive' THEN 1 ELSE 0 END) as inactive_customers, SUM(CASE WHEN is_special = 1 THEN 1 ELSE 0 END) as special_customers, SUM(CASE WHEN (COALESCE(package_price, 0) - COALESCE(discount, 0)) <= 0 THEN 1 ELSE 0 END) as free_customers FROM customer_tbl");
+// Bottom Summary Card Counts (Inactive, Today Inactive, Special & Free)
+$b_stats_res = $conn->query("SELECT SUM(CASE WHEN LOWER(COALESCE(status, 'Active')) = 'inactive' THEN 1 ELSE 0 END) as inactive_customers, SUM(CASE WHEN LOWER(COALESCE(status, 'Active')) = 'inactive' AND (inactive_date = CURDATE() OR inactive_effective_date = CURDATE()) THEN 1 ELSE 0 END) as today_inactive_customers, SUM(CASE WHEN is_special = 1 THEN 1 ELSE 0 END) as special_customers, SUM(CASE WHEN (COALESCE(package_price, 0) - COALESCE(discount, 0)) <= 0 THEN 1 ELSE 0 END) as free_customers FROM customer_tbl");
 $b_stats = $b_stats_res ? $b_stats_res->fetch_assoc() : [];
 $inactive_clients = intval($b_stats['inactive_customers'] ?? 0);
+$today_inactive_clients = intval($b_stats['today_inactive_customers'] ?? 0);
 $special_clients = intval($b_stats['special_customers'] ?? 0);
 $free_clients = intval($b_stats['free_customers'] ?? 0);
 
@@ -112,6 +113,17 @@ if ($host_res) { while($r = $host_res->fetch_assoc()){ $hosts_list[] = $r; } }
                 <div class="overflow-hidden">
                     <div class="text-slate-500 mb-1 text-truncate" style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">Free Customer</div>
                     <div class="fw-bold text-truncate" style="font-size: 22px; color: #0f766e; line-height: 1;"><?= number_format($free_clients) ?></div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="dashboard-card p-3 d-flex align-items-center border-0 shadow-sm customer-stat-card" data-filter="today-inactive" title="Click to filter customers scheduled inactive today" style="border-left: 4px solid #e11d48 !important; border-radius: 12px; background: linear-gradient(135deg, #fff1f2 0%, #ffe4e6 100%); cursor: pointer;">
+                <div class="bg-white rounded-circle d-flex justify-content-center align-items-center shadow-sm me-3 flex-shrink-0" style="width: 44px; height: 44px;">
+                    <i class="bi bi-calendar-x-fill fs-5" style="color: #e11d48;"></i>
+                </div>
+                <div class="overflow-hidden">
+                    <div class="text-slate-500 mb-1 text-truncate" style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">Today Inactive</div>
+                    <div class="fw-bold text-truncate" style="font-size: 22px; color: #be123c; line-height: 1;"><?= number_format($today_inactive_clients) ?></div>
                 </div>
             </div>
         </div>
@@ -963,7 +975,10 @@ $(document).ready(function() {
         }
     });
 
-    var statFilterVal = '';
+    var statFilterVal = (new URLSearchParams(window.location.search)).get('stat_filter') || '';
+    if (statFilterVal) {
+        $('.customer-stat-card[data-filter="' + statFilterVal + '"]').addClass('active-filter');
+    }
     var hasActionCol = $('#customerTable thead th').length > 8;
     var table = $('#customerTable').DataTable({
         processing: true,

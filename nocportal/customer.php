@@ -32,6 +32,7 @@ $stats_query = "SELECT
                     SUM(CASE WHEN (advance_payment - previous_due) < 0 THEN 1 ELSE 0 END) as unpaid_customers, 
                     SUM(CASE WHEN pppoe_status = 'disable' THEN 1 ELSE 0 END) as disabled_customers,
                     SUM(CASE WHEN LOWER(COALESCE(status, 'Active')) = 'inactive' THEN 1 ELSE 0 END) as inactive_customers,
+                    SUM(CASE WHEN LOWER(COALESCE(status, 'Active')) = 'inactive' AND (inactive_date = CURDATE() OR inactive_effective_date = CURDATE()) THEN 1 ELSE 0 END) as today_inactive_customers,
                     SUM(CASE WHEN is_special = 1 THEN 1 ELSE 0 END) as special_customers,
                     SUM(CASE WHEN (COALESCE(package_price, 0) - COALESCE(discount, 0)) <= 0 THEN 1 ELSE 0 END) as free_customers
                 FROM customer_tbl";
@@ -42,6 +43,7 @@ $paid_clients = intval($stats['paid_customers'] ?? 0);
 $unpaid_clients = intval($stats['unpaid_customers'] ?? 0);
 $disabled_clients = intval($stats['disabled_customers'] ?? 0);
 $inactive_clients = intval($stats['inactive_customers'] ?? 0);
+$today_inactive_clients = intval($stats['today_inactive_customers'] ?? 0);
 $special_clients = intval($stats['special_customers'] ?? 0);
 $free_clients = intval($stats['free_customers'] ?? 0);
 ?>
@@ -113,6 +115,19 @@ $free_clients = intval($stats['free_customers'] ?? 0);
                 <div class="overflow-hidden">
                     <div class="text-slate-500 mb-1 text-truncate" style="font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.3px;">Inactive</div>
                     <div class="fw-bold text-truncate" style="font-size: 18px; color: #334155; line-height: 1;"><?= number_format($inactive_clients) ?></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Today Inactive -->
+        <div class="col-6 col-md-3 col-xl">
+            <div class="dashboard-card p-2 p-xl-2 d-flex align-items-center border-0 shadow-sm customer-stat-card h-100" data-filter="today-inactive" title="Click to filter customers scheduled inactive today" style="border-left: 4px solid #e11d48 !important; border-radius: 12px; background: linear-gradient(135deg, #fff1f2 0%, #ffe4e6 100%); cursor: pointer;">
+                <div class="bg-white rounded-circle d-flex justify-content-center align-items-center shadow-sm me-2 flex-shrink-0" style="width: 34px; height: 34px;">
+                    <i class="bi bi-calendar-x-fill" style="color: #e11d48; font-size: 14px;"></i>
+                </div>
+                <div class="overflow-hidden">
+                    <div class="text-slate-500 mb-1 text-truncate" style="font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.3px;">Today Inactive</div>
+                    <div class="fw-bold text-truncate" style="font-size: 18px; color: #be123c; line-height: 1;"><?= number_format($today_inactive_clients) ?></div>
                 </div>
             </div>
         </div>
@@ -645,33 +660,45 @@ $free_clients = intval($stats['free_customers'] ?? 0);
 <div class="modal fade" id="ledgerModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered modal-xl">
     <div class="modal-content border-0 shadow-lg" style="border-radius: 12px;">
-      <div class="modal-header border-bottom border-slate-100 bg-light py-3 px-4 d-flex justify-content-between align-items-center" style="border-top-left-radius: 12px; border-top-right-radius: 12px;">
-        <h5 class="modal-title text-slate-800 m-0" style="font-size: 15px; font-weight: 600;"><i class="bi bi-wallet2 text-info me-2"></i>Payment Ledger: <span id="ledgerClientName" class="text-primary"></span></h5>
-        <div class="d-flex align-items-center gap-3">
+      <div class="modal-header border-bottom border-slate-100 bg-light ledger-modal-hdr d-flex justify-content-between align-items-center" style="border-top-left-radius: 12px; border-top-right-radius: 12px;">
+        <h5 class="modal-title text-slate-800 m-0 ledger-modal-title"><i class="bi bi-wallet2 text-info"></i><span>Ledger:</span> <span id="ledgerClientName" class="text-primary"></span></h5>
+        <div class="ledger-header-actions">
             <!-- Customer Status Toggle (Active / Inactive) -->
-            <div class="d-flex align-items-center gap-2 bg-white px-2.5 py-1 rounded-pill border shadow-sm" style="font-size: 12px;" title="Customer Status: Toggle Active or Inactive">
-                <span class="text-slate-500 fw-medium" style="font-size: 11px;">Status:</span>
+            <div class="ledger-pill" title="Customer Status: Toggle Active or Inactive">
                 <div class="form-check form-switch m-0 d-flex align-items-center p-0">
-                    <input class="form-check-input m-0 me-1.5" type="checkbox" role="switch" id="ledgerCustomerStatusSwitch" style="cursor: pointer; width: 34px; height: 18px;">
-                    <span id="ledgerCustomerStatusBadge" class="badge bg-success" style="font-size: 10.5px; min-width: 55px; text-align: center; font-weight: 600;">Active</span>
+                    <input class="form-check-input m-0 me-1.5" type="checkbox" role="switch" id="ledgerCustomerStatusSwitch" style="cursor: pointer; width: 30px; height: 16px;">
+                    <span id="ledgerCustomerStatusBadge" class="badge bg-success rounded-pill" style="font-size: 10px; min-width: 50px; text-align: center; font-weight: 600;">Active</span>
                 </div>
             </div>
+            <!-- Scheduled Inactive & Move Date Pill -->
+            <div id="inactiveDatePill" class="d-none ledger-pill ledger-pill-inactive" title="Click to change scheduled Inactive & Move Date">
+                <i class="bi bi-calendar-x"></i>
+                <strong id="inactiveDateValueDisplay">-</strong>
+            </div>
+            <?php if (function_exists('is_owner_portal_user') && is_owner_portal_user()): ?>
+            <button type="button" id="btnLedgerMoveDisconnected" class="d-none btn btn-sm btn-outline-danger ledger-btn-move" title="Manually move this inactive customer to Disconnected table">
+                <i class="bi bi-box-arrow-right"></i> Move
+            </button>
+            <?php endif; ?>
             <!-- Promise Date Pill Trigger -->
             <div id="promiseDatePill" class="promise-date-pill" title="Click to set promise date">
                 <span class="pd-icon"><i class="bi bi-calendar-event"></i></span>
-                <span class="d-flex flex-column">
-                    <span class="pd-label">Promise Date</span>
+                <span class="d-inline-flex align-items-center">
+                    <span class="pd-label">Promise:</span>
                     <span class="pd-value" id="pdValueDisplay">Click to set</span>
                 </span>
                 <button type="button" class="pd-clear" id="ledgerPromiseDateClearBtn" style="display:none;" title="Clear promise date">&times;</button>
             </div>
             <!-- Hidden Flatpickr input -->
             <input type="text" id="ledgerPromiseDateInput" style="display:none;" placeholder="Pick date">
-            <div class="form-check form-switch m-0" style="font-size: 13px;">
-                <input class="form-check-input" type="checkbox" role="switch" id="ledgerMikrotikSwitch">
-                <label class="form-check-label text-slate-600 fw-semibold" for="ledgerMikrotikSwitch">Mikrotik Status</label>
+            <!-- Mikrotik Toggle Pill -->
+            <div class="ledger-pill" title="Enable/Disable MikroTik PPPoE">
+                <div class="form-check form-switch m-0 d-flex align-items-center p-0 gap-1">
+                    <input class="form-check-input m-0" type="checkbox" role="switch" id="ledgerMikrotikSwitch" style="cursor: pointer; width: 30px; height: 16px;">
+                    <label class="form-check-label text-slate-600 fw-semibold m-0" for="ledgerMikrotikSwitch" style="font-size: 11px; cursor: pointer;">Mikrotik</label>
+                </div>
             </div>
-            <button type="button" class="btn-close shadow-none" data-bs-dismiss="modal" aria-label="Close" style="font-size: 12px;"></button>
+            <button type="button" class="btn-close shadow-none ms-1" data-bs-dismiss="modal" aria-label="Close" style="font-size: 11px;"></button>
         </div>
       </div>
       <div class="modal-body p-3 bg-slate-50">
@@ -1337,7 +1364,10 @@ $(document).ready(function() {
         }
     });
 
-    var statFilterVal = '';
+    var statFilterVal = (new URLSearchParams(window.location.search)).get('stat_filter') || '';
+    if (statFilterVal) {
+        $('.customer-stat-card[data-filter="' + statFilterVal + '"]').addClass('active-filter');
+    }
     var hasActionCol = $('#customerTable thead th').length > 8;
     var dtColDefs = [
         { orderable: false, targets: hasActionCol ? [0, 8] : [0] }
@@ -1609,6 +1639,9 @@ table.on('draw', function() {
                         $('#ledgerCustomerStatusBadge').text('Inactive').removeClass('bg-success').addClass('bg-secondary');
                         $('#btnOpenCustomBillModal').prop('disabled', true).addClass('opacity-50').attr('title', 'Cannot generate bills for Inactive customer (Restricted)');
                     }
+                    if (window.BillsoftInactive) {
+                        window.BillsoftInactive.syncLedgerUI(custStatus, response.data.inactive_date || '', response.data.inactive_effective_date || '', response.data.onu_sn || '', response.data.is_store_onu || 0);
+                    }
 
                     // Set Mikrotik Switch
                     $('#ledgerMikrotikSwitch').prop('checked', response.data.pppoe_status === 'enable');
@@ -1877,62 +1910,17 @@ table.on('draw', function() {
         });
     });
 
-    // Customer Status Switch Toggle (Active / Inactive)
-    $('#ledgerCustomerStatusSwitch').on('change', function() {
-        var customerId = $('#ledgerCustomerId').val();
-        var isChecked = $(this).is(':checked');
-        var newStatus = isChecked ? 'Active' : 'Inactive';
-        var $switch = $(this);
-        var $badge = $('#ledgerCustomerStatusBadge');
-
-        $switch.prop('disabled', true);
-
-        $.ajax({
-            url: '../ajax/toggle_customer_status.php',
-            type: 'POST',
-            data: { id: customerId, status: newStatus },
-            dataType: 'json',
-            success: function(response) {
-                $switch.prop('disabled', false);
-                if (response.status === 'success') {
-                    showToast('success', response.message);
-                    if (newStatus === 'Active') {
-                        $badge.text('Active').removeClass('bg-secondary bg-danger').addClass('bg-success');
-                        $('#btnOpenCustomBillModal').prop('disabled', false).removeClass('opacity-50').attr('title', 'Generate Custom Bill');
-                    } else {
-                        $badge.text('Inactive').removeClass('bg-success').addClass('bg-secondary');
-                        $('#btnOpenCustomBillModal').prop('disabled', true).addClass('opacity-50').attr('title', 'Cannot generate bills for Inactive customer (Restricted)');
-                        $('#ledgerMikrotikSwitch').prop('checked', false);
-                    }
-
-                    if (typeof table !== 'undefined' && table && table.ajax && table.ajax.url()) {
-                        table.ajax.reload(null, false);
-                    } else {
-                        var $row = $('a.view-ledger[data-id="' + customerId + '"]').closest('tr');
-                        if ($row.length) {
-                            var $statusTd = $row.find('td').eq(7);
-                            $statusTd.find('.customer-inactive-badge').remove();
-                            if (newStatus === 'Inactive') {
-                                $statusTd.prepend('<div class="mb-1 customer-inactive-badge"><span class="badge bg-secondary text-white px-2 py-1" style="font-size: 10.5px; border-radius: 4px; font-weight: 600;"><i class="bi bi-person-x-fill me-1"></i>Inactive</span></div>');
-                                var $routerBadge = $statusTd.find('.router-status-badge');
-                                if ($routerBadge.length) {
-                                    $routerBadge.html('<span class="badge bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25" style="font-size: 10px;"><i class="bi bi-router"></i> Disabled</span>');
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    showToast('error', response.message);
-                    $switch.prop('checked', !isChecked);
-                }
-            },
-            error: function() {
-                $switch.prop('disabled', false);
-                $switch.prop('checked', !isChecked);
-                showToast('error', 'Network error while updating customer status.');
-            }
+    // Customer Status Switch Toggle (Active / Inactive with Date) & Owner Move Disconnected
+    if (window.BillsoftInactive) {
+        window.BillsoftInactive.bindStatusAndDateControls({
+            ajaxBase: '../',
+            getTable: function() { return table; }
         });
-    });
+        window.BillsoftInactive.bindMoveToDisconnected({
+            ajaxBase: '../',
+            getTable: function() { return table; }
+        });
+    }
 
     // Mikrotik Switch Toggle
     $('#ledgerMikrotikSwitch').on('change', function() {
