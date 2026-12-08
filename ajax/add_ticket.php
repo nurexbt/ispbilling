@@ -2,12 +2,13 @@
 session_start();
 require_once '../includes/db.php';
 require_once '../includes/auth.php';
+require_once '../includes/ticket_helpers.php';
 require_once '../includes/upload_helper.php';
 
 
 header('Content-Type: application/json');
 
-if (!has_permission('support_ticket_add') && !has_permission('txbill_full_access') && !has_permission('customer_edit')) { echo json_encode(['success' => false, 'message' => 'Access Denied', 'status' => 'error']); exit; }
+if (!has_permission('support_ticket_add') && !has_permission('txbill_full_access') && !has_permission('transmission_full_access') && !has_permission('customer_edit')) { echo json_encode(['success' => false, 'message' => 'Access Denied', 'status' => 'error']); exit; }
 
 
 if (!isset($_SESSION['user_id'])) {
@@ -23,6 +24,16 @@ $customer_id = isset($_POST['customer_id']) && $_POST['customer_id'] !== '' ? in
 $priority = $_POST['priority'] ?? 'Medium';
 $status = $_POST['status'] ?? 'Pending';
 $created_by = $_SESSION['username'] ?? 'System';
+$assigned_to = null;
+if (can_assign_support_ticket() && isset($_POST['assigned_to']) && intval($_POST['assigned_to']) > 0) {
+    $cand_tech = intval($_POST['assigned_to']);
+    if (lookup_employee_full_name($conn, $cand_tech) === '') {
+        echo json_encode(['status' => 'error', 'message' => 'Selected technician not found.']);
+        exit();
+    }
+    $assigned_to = $cand_tech;
+}
+$assigned_by = $assigned_to !== null ? $created_by : null;
 
 if (empty($category_id) || $category_id <= 0) {
     echo json_encode(['status' => 'error', 'message' => 'Category is required.']);
@@ -54,8 +65,13 @@ if (empty(trim(strip_tags($description)))) {
 $conn->begin_transaction();
 
 try {
-    $stmt = $conn->prepare("INSERT INTO support_ticket_tbl (title, description, category_id, customer_id, priority, status, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)");
-    $stmt->bind_param("ssiisss", $title, $description, $category_id, $customer_id, $priority, $status, $created_by);
+    if ($assigned_to !== null) {
+        $stmt = $conn->prepare("INSERT INTO support_ticket_tbl (title, description, category_id, customer_id, priority, status, created_by, assigned_to, assigned_by, assigned_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())");
+        $stmt->bind_param("ssiisssis", $title, $description, $category_id, $customer_id, $priority, $status, $created_by, $assigned_to, $assigned_by);
+    } else {
+        $stmt = $conn->prepare("INSERT INTO support_ticket_tbl (title, description, category_id, customer_id, priority, status, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)");
+        $stmt->bind_param("ssiisss", $title, $description, $category_id, $customer_id, $priority, $status, $created_by);
+    }
     
     if (!$stmt->execute()) {
         throw new Exception("Database error inserting ticket: " . $stmt->error);
@@ -63,6 +79,16 @@ try {
     
     $ticket_id = $stmt->insert_id;
     $stmt->close();
+
+    if ($assigned_to !== null) {
+        $assign_msg = "<p class='mb-1 text-slate-500' style='font-size: 11px;'>" . build_assignment_timeline_html($conn, null, $assigned_to) . "</p>";
+        $stmt_assign_log = $conn->prepare("INSERT INTO ticket_reply_tbl (ticket_id, note, created_by) VALUES (?, ?, ?)");
+        if ($stmt_assign_log) {
+            $stmt_assign_log->bind_param("iss", $ticket_id, $assign_msg, $created_by);
+            $stmt_assign_log->execute();
+            $stmt_assign_log->close();
+        }
+    }
     
     // Process Attachments
     if (isset($_FILES['attachments']) && !empty($_FILES['attachments']['name'][0])) {

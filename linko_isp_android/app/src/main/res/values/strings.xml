@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Linko ISP</string>
+    <string name="default_portal_url">http://192.168.0.100/billsoft</string>
+    <string name="printer_not_connected">No Printer</string>
+</resources>

@@ -2,6 +2,7 @@
 session_start();
 require_once '../includes/db.php';
 require_once '../includes/auth.php';
+require_once '../includes/ticket_helpers.php';
 
 header('Content-Type: application/json');
 
@@ -38,14 +39,17 @@ if ($cat_res) {
     }
 }
 
-// Fetch tickets for this customer
+// Fetch tickets for this customer (scoped for technicians)
+$vis_where = get_ticket_visibility_where($conn, 't');
 $stmt = $conn->prepare("
-    SELECT t.id, t.title, t.description, t.category_id, t.priority, t.status, t.created_by, t.created_at,
+    SELECT t.id, t.title, t.description, t.category_id, t.priority, t.status, t.created_by, t.assigned_to, t.created_at,
+           e_ass.full_name as assigned_to_name,
            c.name as category_name,
            (SELECT COUNT(*) FROM ticket_reply_tbl r WHERE r.ticket_id = t.id) as reply_count
     FROM support_ticket_tbl t
     LEFT JOIN ticket_category_tbl c ON t.category_id = c.id
-    WHERE t.customer_id = ?
+    LEFT JOIN employee_tbl e_ass ON t.assigned_to = e_ass.id
+    WHERE t.customer_id = ? AND {$vis_where}
     ORDER BY t.created_at DESC
 ");
 $stmt->bind_param("i", $customer_id);

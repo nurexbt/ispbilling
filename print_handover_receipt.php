@@ -42,6 +42,31 @@ if ($res_company && $res_company->num_rows > 0) {
 }
 
 $type = isset($_GET['type']) ? $_GET['type'] : 'normal';
+
+if ($type === 'json') {
+    header('Content-Type: application/json');
+    echo json_encode([
+        'status' => 'success',
+        'doc_type' => 'HANDOVER RECEIPT',
+        'doc_number' => 'HO-' . str_pad($handover['id'], 6, '0', STR_PAD_LEFT),
+        'company_name' => $company['company_name'] ?? '',
+        'company_phone' => $company['phone'] ?? '',
+        'company_email' => $company['email'] ?? '',
+        'company_address' => $company['address'] ?? '',
+        'date' => date('d M, Y h:i A', strtotime($handover['handover_date'])),
+        'customer_name' => 'Collector: ' . ($handover['processor_name'] ?? ''),
+        'customer_username' => 'Received: ' . ($handover['received_by'] ?? ''),
+        'customer_phone' => !empty($handover['for_date']) ? ('For Date: ' . date('d M, Y', strtotime($handover['for_date']))) : '',
+        'item_label' => 'Cash Handover',
+        'payment_method' => 'Cash',
+        'amount' => (float)$handover['amount'],
+        'discount' => 0.0,
+        'paid_amount' => (float)$handover['amount'],
+        'due_amount' => 0.0,
+        'processed_by' => $handover['received_by'] ?? 'System',
+    ]);
+    exit;
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">

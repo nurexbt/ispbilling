@@ -1,6 +1,7 @@
 <?php
 require_once '../includes/db.php';
 require_once '../includes/auth.php';
+require_once '../includes/ticket_helpers.php';
 $base_path = '../';
 $is_transmission = true;
 $active_menu = 'dashboard';
@@ -34,8 +35,9 @@ if ($exp_res) {
     }
 }
 
-// Fetch Support Tickets Count (Active tickets: Pending, In Progress, Review)
-$ticket_res = $conn->query("SELECT COUNT(id) as count FROM support_ticket_tbl WHERE status NOT IN ('Completed', 'Cancelled')");
+// Fetch Support Tickets Count (Active tickets: Pending, In Progress, Review) scoped for technician
+$ticket_vis_where = get_ticket_visibility_where($conn, '');
+$ticket_res = $conn->query("SELECT COUNT(id) as count FROM support_ticket_tbl WHERE status NOT IN ('Completed', 'Cancelled') AND {$ticket_vis_where}");
 $active_tickets = $ticket_res ? $ticket_res->fetch_assoc()['count'] : 0;
 
 // Fetch Equipments

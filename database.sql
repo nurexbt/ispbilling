@@ -460,11 +460,15 @@ CREATE TABLE `support_ticket_tbl` (
   `status` enum('Pending','In Progress','Review','Completed','Cancelled') DEFAULT 'Pending',
   `progress_note` text DEFAULT NULL,
   `created_by` varchar(100) DEFAULT NULL,
+  `assigned_to` int(11) DEFAULT NULL,
+  `assigned_by` varchar(100) DEFAULT NULL,
+  `assigned_at` timestamp NULL DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   PRIMARY KEY (`id`),
   KEY `category_id` (`category_id`),
   KEY `fk_ticket_customer` (`customer_id`),
+  KEY `idx_ticket_assigned_to` (`assigned_to`),
   CONSTRAINT `fk_ticket_customer` FOREIGN KEY (`customer_id`) REFERENCES `customer_tbl` (`id`) ON DELETE SET NULL,
   CONSTRAINT `support_ticket_tbl_ibfk_1` FOREIGN KEY (`category_id`) REFERENCES `ticket_category_tbl` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB AUTO_INCREMENT=10 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;

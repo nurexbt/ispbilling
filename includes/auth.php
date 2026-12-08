@@ -249,7 +249,7 @@ if ($current_script == 'index.php') {
 }
 
 // Auto-check and ensure all required schema columns exist across tables (zero downtime on server deploy)
-if (isset($conn) && $conn instanceof mysqli && empty($_SESSION['__schema_verified_v6'])) {
+if (isset($conn) && $conn instanceof mysqli && empty($_SESSION['__schema_verified_v7'])) {
     try {
         // connection_request_tbl
         $chk_cr = $conn->query("SHOW COLUMNS FROM connection_request_tbl LIKE 'customer_id'");
@@ -406,8 +406,26 @@ if (isset($conn) && $conn instanceof mysqli && empty($_SESSION['__schema_verifie
             }
         }
 
+        // support_ticket_tbl technician assignment columns
+        $chk_ta_to = $conn->query("SHOW COLUMNS FROM support_ticket_tbl LIKE 'assigned_to'");
+        if ($chk_ta_to && $chk_ta_to->num_rows === 0) {
+            @$conn->query("ALTER TABLE support_ticket_tbl ADD COLUMN assigned_to INT(11) DEFAULT NULL AFTER created_by");
+        }
+        $chk_ta_by = $conn->query("SHOW COLUMNS FROM support_ticket_tbl LIKE 'assigned_by'");
+        if ($chk_ta_by && $chk_ta_by->num_rows === 0) {
+            @$conn->query("ALTER TABLE support_ticket_tbl ADD COLUMN assigned_by VARCHAR(100) DEFAULT NULL AFTER assigned_to");
+        }
+        $chk_ta_at = $conn->query("SHOW COLUMNS FROM support_ticket_tbl LIKE 'assigned_at'");
+        if ($chk_ta_at && $chk_ta_at->num_rows === 0) {
+            @$conn->query("ALTER TABLE support_ticket_tbl ADD COLUMN assigned_at TIMESTAMP NULL DEFAULT NULL AFTER assigned_by");
+        }
+        $chk_ta_idx = $conn->query("SHOW INDEX FROM support_ticket_tbl WHERE Key_name = 'idx_ticket_assigned_to'");
+        if ($chk_ta_idx && $chk_ta_idx->num_rows === 0) {
+            @$conn->query("ALTER TABLE support_ticket_tbl ADD INDEX `idx_ticket_assigned_to` (`assigned_to`)");
+        }
+
         if (session_status() === PHP_SESSION_ACTIVE) {
-            $_SESSION['__schema_verified_v6'] = true;
+            $_SESSION['__schema_verified_v7'] = true;
         }
     } catch (Throwable $e) {
         // Suppress to ensure requests continue smoothly

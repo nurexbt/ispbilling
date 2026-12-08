@@ -2,11 +2,12 @@
 session_start();
 require_once '../includes/db.php';
 require_once '../includes/auth.php';
+require_once '../includes/ticket_helpers.php';
 
 
 header('Content-Type: application/json');
 
-if (!has_permission('support_ticket_view') && !has_permission('txbill_full_access') && !has_permission('customer_view')) { echo json_encode(['success' => false, 'message' => 'Access Denied', 'status' => 'error']); exit; }
+if (!has_permission('support_ticket_view') && !has_permission('txbill_full_access') && !has_permission('transmission_full_access') && !has_permission('customer_view')) { echo json_encode(['success' => false, 'message' => 'Access Denied', 'status' => 'error']); exit; }
 
 
 if (!isset($_SESSION['user_id'])) {
@@ -25,7 +26,7 @@ $replies = [];
 
 // 1. Fetch original ticket details
 $stmt_ticket = $conn->prepare("
-    SELECT t.description, t.created_at, t.customer_id, t.created_by, e.full_name, c.name as customer_name
+    SELECT t.description, t.created_at, t.customer_id, t.created_by, t.assigned_to, e.full_name, c.name as customer_name
     FROM support_ticket_tbl t
     LEFT JOIN portal_user_tbl pu ON t.created_by = pu.username
     LEFT JOIN employee_tbl e ON pu.employee_id = e.id
@@ -36,6 +37,11 @@ $stmt_ticket->bind_param("i", $ticket_id);
 $stmt_ticket->execute();
 $ticket_res = $stmt_ticket->get_result();
 if ($ticket_row = $ticket_res->fetch_assoc()) {
+    if (!can_user_access_ticket_row($conn, $ticket_row)) {
+        $stmt_ticket->close();
+        echo json_encode(['status' => 'error', 'message' => 'Access Denied']);
+        exit();
+    }
     $note_html = $ticket_row['description'];
     
     // Fetch attachments

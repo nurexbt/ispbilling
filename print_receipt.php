@@ -52,6 +52,33 @@ if (empty($raw_month) || strcasecmp($raw_month, 'Advance Payment') === 0) {
 } else {
     $for_month_formatted = htmlspecialchars($raw_month);
 }
+
+$processed_by_disp = !empty($payment['processed_by_name']) ? $payment['processed_by_name'] : ($payment['processed_by'] ?? 'System');
+
+if ($format === 'json') {
+    header('Content-Type: application/json');
+    echo json_encode([
+        'status' => 'success',
+        'doc_type' => 'PAYMENT RECEIPT',
+        'doc_number' => 'REC-' . str_pad($payment['id'], 5, '0', STR_PAD_LEFT),
+        'company_name' => $company['company_name'] ?? '',
+        'company_phone' => $company['phone'] ?? '',
+        'company_email' => $company['email'] ?? '',
+        'company_address' => $company['address'] ?? '',
+        'date' => date('d M Y', strtotime($payment['payment_date'])),
+        'customer_name' => $payment['name'] ?? '',
+        'customer_username' => $payment['username'] ?? '',
+        'customer_phone' => $payment['phone'] ?? '',
+        'item_label' => 'For: ' . $for_month_formatted,
+        'payment_method' => $payment['payment_method'] ?? '',
+        'amount' => (float)$payment['amount'],
+        'discount' => (float)($payment['discount'] ?? 0),
+        'paid_amount' => (float)$payment['amount'],
+        'due_amount' => 0.0,
+        'processed_by' => $processed_by_disp,
+    ]);
+    exit;
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">

@@ -3,6 +3,7 @@ require_once '../includes/db.php';
 $base_path = '../';
 $active_menu = 'dashboard';
 include '../includes/header.php';
+require_once '../includes/ticket_helpers.php';
 include 'sidebar.php';
 
 if (!has_permission('txbill_full_access')) {
@@ -44,7 +45,8 @@ $unpaid_customers = ($res_unpaid_cust && $r = $res_unpaid_cust->fetch_assoc()) ?
 
 function getTicketStatusCount($conn, $status)
 {
-    $sql = "SELECT COUNT(*) as total FROM support_ticket_tbl WHERE status = '$status'";
+    $vis_where = get_ticket_visibility_where($conn, '');
+    $sql = "SELECT COUNT(*) as total FROM support_ticket_tbl WHERE status = '$status' AND {$vis_where}";
     $res = $conn->query($sql);
     if ($res) {
         $row = $res->fetch_assoc();
@@ -53,7 +55,9 @@ function getTicketStatusCount($conn, $status)
     return 0;
 }
 
-$total_tickets = getStatCount($conn, 'support_ticket_tbl', $current_month, $current_year);
+$ticket_vis_where = get_ticket_visibility_where($conn, '');
+$res_total_tickets = $conn->query("SELECT COUNT(*) as total FROM support_ticket_tbl WHERE {$ticket_vis_where}");
+$total_tickets = ($res_total_tickets && $tr = $res_total_tickets->fetch_assoc()) ? $tr['total'] : 0;
 $pending_tickets = getTicketStatusCount($conn, 'Pending');
 $inprogress_tickets = getTicketStatusCount($conn, 'In Progress');
 $review_tickets = getTicketStatusCount($conn, 'Review');

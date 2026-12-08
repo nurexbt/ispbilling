@@ -2,16 +2,19 @@
 session_start();
 require_once '../includes/db.php';
 require_once '../includes/auth.php';
+require_once '../includes/ticket_helpers.php';
 
 
 header('Content-Type: application/json');
 
-if (!has_permission('support_ticket_add') && !has_permission('txbill_full_access')) { echo json_encode(['success' => false, 'message' => 'Access Denied', 'status' => 'error']); exit; }
-
-
 if (!isset($_SESSION['user_id'])) {
     echo json_encode(['status' => 'error', 'message' => 'Unauthorized']);
     exit();
+}
+
+if (!can_manage_ticket_categories()) {
+    echo json_encode(['success' => false, 'status' => 'error', 'message' => 'Access Denied: Category management is disabled for TX and TxBill portals.']);
+    exit;
 }
 
 $category_name = trim($_POST['category_name'] ?? '');

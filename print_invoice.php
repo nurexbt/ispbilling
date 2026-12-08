@@ -50,6 +50,34 @@ if (preg_match('/^\d{4}-\d{2}$/', $raw_billing_month)) {
 } else {
     $billing_month_formatted = htmlspecialchars($raw_billing_month);
 }
+
+$processed_by_disp = !empty($invoice['processed_by_name']) ? $invoice['processed_by_name'] : ($invoice['processed_by'] ?? 'System');
+$due_amount = max(0, (float)$invoice['amount'] - (float)$invoice['paid_amount'] - (float)$invoice['discount']);
+
+if ($format === 'json') {
+    header('Content-Type: application/json');
+    echo json_encode([
+        'status' => 'success',
+        'doc_type' => 'INVOICE',
+        'doc_number' => 'INV-' . str_pad($invoice['id'], 5, '0', STR_PAD_LEFT),
+        'company_name' => $company['company_name'] ?? '',
+        'company_phone' => $company['phone'] ?? '',
+        'company_email' => $company['email'] ?? '',
+        'company_address' => $company['address'] ?? '',
+        'date' => date('d M Y', strtotime($invoice['created_at'])),
+        'customer_name' => $invoice['name'] ?? '',
+        'customer_username' => $invoice['username'] ?? '',
+        'customer_phone' => $invoice['phone'] ?? '',
+        'item_label' => !empty($invoice['description']) ? $invoice['description'] : ('Bill for: ' . date('M-y', strtotime($invoice['billing_month'] . '-01'))),
+        'payment_method' => '',
+        'amount' => (float)$invoice['amount'],
+        'discount' => (float)$invoice['discount'],
+        'paid_amount' => (float)$invoice['paid_amount'],
+        'due_amount' => $due_amount,
+        'processed_by' => $processed_by_disp,
+    ]);
+    exit;
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">

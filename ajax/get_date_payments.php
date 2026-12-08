@@ -42,6 +42,7 @@ if ($is_manager) {
 
 $query = "SELECT 
     p.payment_date,
+    p.created_at,
     p.amount,
     p.payment_method,
     p.for_month,
@@ -50,7 +51,7 @@ $query = "SELECT
   FROM payment_tbl p
   LEFT JOIN customer_tbl c ON p.customer_id = c.id
   WHERE p.processed_by = ? AND DATE(p.payment_date) = ?
-  ORDER BY p.payment_date DESC, p.id DESC";
+  ORDER BY p.created_at DESC, p.id DESC";
 
 $stmt = $conn->prepare($query);
 $stmt->bind_param("ss", $processed_by, $date);
@@ -118,8 +119,9 @@ $grand_date_total = $total_from_collectors + $total_direct;
                 </thead>
                 <tbody>
                     <?php foreach($direct_payments as $row): ?>
+                    <?php $recorded_time = !empty($row['created_at']) ? $row['created_at'] : $row['payment_date']; ?>
                     <tr>
-                        <td style="font-size: 11px; padding: 8px;"><?= date('h:i A', strtotime($row['payment_date'])) ?></td>
+                        <td style="font-size: 11px; padding: 8px;"><?= date('h:i A', strtotime($recorded_time)) ?></td>
                         <td style="font-size: 11px; padding: 8px; font-weight: 500;"><?= htmlspecialchars(!empty($row['pppoe_username']) ? $row['pppoe_username'] : ($row['customer_name'] ?? 'Unknown')) ?></td>
                         <td style="font-size: 11px; padding: 8px;"><?= htmlspecialchars($row['for_month']) ?></td>
                         <td style="font-size: 11px; padding: 8px;"><?= htmlspecialchars($row['payment_method']) ?></td>
