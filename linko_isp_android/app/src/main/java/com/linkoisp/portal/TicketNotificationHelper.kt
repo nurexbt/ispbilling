@@ -23,7 +23,9 @@ import java.net.URL
 
 object TicketNotificationHelper {
     const val CHANNEL_ID = "linko_ticket_alerts"
+    const val CHANNEL_MONITOR_ID = "linko_bg_monitor"
     const val EXTRA_OPEN_TICKETS = "extra_open_tickets"
+    const val EXTRA_OPEN_PATH = "extra_open_path"
     private const val JOB_ID = 7102
 
     fun hasNotificationPermission(context: Context): Boolean {
@@ -41,15 +43,46 @@ object TicketNotificationHelper {
             if (mgr.getNotificationChannel(CHANNEL_ID) == null) {
                 val ch = NotificationChannel(
                     CHANNEL_ID,
-                    "Ticket Alerts & SLA",
+                    "Ticket & ONU Alerts",
                     NotificationManager.IMPORTANCE_HIGH
                 ).apply {
-                    description = "Alerts when tickets are assigned, 10m before threshold, and on overtime"
+                    description = "Alerts for ticket assignments, 10m SLA warnings, overtime, and ONU deliveries"
                     enableVibration(true)
                     enableLights(true)
                 }
                 mgr.createNotificationChannel(ch)
             }
+            if (mgr.getNotificationChannel(CHANNEL_MONITOR_ID) == null) {
+                val mon = NotificationChannel(
+                    CHANNEL_MONITOR_ID,
+                    "Linko Background Monitor",
+                    NotificationManager.IMPORTANCE_LOW
+                ).apply {
+                    description = "Keeps ticket and ONU approval notifications active when app is closed"
+                    setShowBadge(false)
+                    enableVibration(false)
+                    setSound(null, null)
+                }
+                mgr.createNotificationChannel(mon)
+            }
+        }
+    }
+
+    fun startMonitorService(context: Context) {
+        if (!AppPrefs.isTicketNotificationsEnabled(context)) return
+        if (!AppPrefs.isUrlConfigured(context)) return
+        ensureChannel(context)
+        val intent = Intent(context, TicketMonitorService::class.java)
+        try {
+            ContextCompat.startForegroundService(context, intent)
+        } catch (_: Throwable) {
+        }
+    }
+
+    fun stopMonitorService(context: Context) {
+        try {
+            context.stopService(Intent(context, TicketMonitorService::class.java))
+        } catch (_: Throwable) {
         }
     }
 
@@ -77,18 +110,31 @@ object TicketNotificationHelper {
 
         val baseUrl = AppPrefs.getPortalUrl(context)
         val apiUrl = "$baseUrl/ajax/get_ticket_notifications.php"
+        val savedToken = AppPrefs.getMonitorToken(context)
 
         try {
-            val body = fetchUrlWithCookies(apiUrl, userAgent) ?: return
+            val body = fetchUrlWithAuth(apiUrl, userAgent, savedToken) ?: return
             val trimmed = body.trimStart()
             if (!trimmed.startsWith("{")) return
 
             val json = JSONObject(trimmed)
-            if (json.optString("status") != "success") return
+            val status = json.optString("status")
+            if (status == "unauthenticated") {
+                if (!savedToken.isNullOrBlank()) {
+                    AppPrefs.clearMonitorToken(context)
+                }
+                return
+            }
+            if (status != "success") return
 
-            val ticketsPath = json.optString("tickets_path", "")
-            if (ticketsPath.isNotBlank()) {
-                AppPrefs.saveTicketsPath(context, ticketsPath)
+            val returnedToken = json.optString("app_token", "")
+            if (returnedToken.isNotBlank()) {
+                AppPrefs.saveMonitorToken(context, returnedToken)
+            }
+
+            val defaultTicketsPath = json.optString("tickets_path", "support_tickets.php")
+            if (defaultTicketsPath.isNotBlank()) {
+                AppPrefs.saveTicketsPath(context, defaultTicketsPath)
             }
 
             ensureChannel(context)
@@ -105,19 +151,20 @@ object TicketNotificationHelper {
                     if (key.isBlank() || notifiedKeys.contains(key)) continue
 
                     val ageSec = ev.optInt("age_sec", 0)
-                    // On initial install seed, skip flooding alerts older than 1 hour
+                    // On initial install seed, skip flooding historical alerts older than 1 hour
                     if (!alreadySeeded && ageSec > 3600) {
                         notifiedKeys.add(key)
                         keysChanged = true
                         continue
                     }
 
-                    val title = ev.optString("title", "Support Ticket Update")
+                    val title = ev.optString("title", "Linko ISP Alert")
                     val msg = ev.optString("body", "")
                     val type = ev.optString("type", "assigned")
+                    val openPath = ev.optString("open_path", defaultTicketsPath).ifBlank { defaultTicketsPath }
 
                     if (hasNotificationPermission(context)) {
-                        showSystemNotification(context, key, type, title, msg)
+                        showSystemNotification(context, key, type, title, msg, openPath)
                     }
                     notifiedKeys.add(key)
                     keysChanged = true
@@ -131,7 +178,6 @@ object TicketNotificationHelper {
                 AppPrefs.saveNotifiedKeys(context, notifiedKeys)
             }
 
-            // Schedule wakeup alarms for upcoming 10-min warnings & thresholds
             val alarms = json.optJSONArray("upcoming_alarms")
             if (alarms != null && alarms.length() > 0) {
                 val uniqueDelays = mutableListOf<Int>()
@@ -145,7 +191,7 @@ object TicketNotificationHelper {
                 scheduleUpcomingWakeups(context, uniqueDelays)
             }
         } catch (_: Throwable) {
-            // Silent ignore on transient network offline in background
+            // Transient network issues ignored silently in background
         }
     }
 
@@ -153,7 +199,6 @@ object TicketNotificationHelper {
         if (rawDelaysSec.isEmpty()) return
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
 
-        // Sort and cluster nearby triggers within 20 seconds, capping to next 4 wakeups
         val sorted = rawDelaysSec.sorted()
         val chosen = mutableListOf<Int>()
         for (d in sorted) {
@@ -184,11 +229,13 @@ object TicketNotificationHelper {
         key: String,
         type: String,
         title: String,
-        body: String
+        body: String,
+        openPath: String
     ) {
         val openIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra(EXTRA_OPEN_TICKETS, true)
+            putExtra(EXTRA_OPEN_PATH, openPath)
         }
         val piFlags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         val pendingIntent = PendingIntent.getActivity(context, key.hashCode(), openIntent, piFlags)
@@ -196,6 +243,7 @@ object TicketNotificationHelper {
         val accentColor = when (type) {
             "threshold_reached" -> ContextCompat.getColor(context, R.color.danger)
             "warning_10m" -> ContextCompat.getColor(context, R.color.warning)
+            "onu_delivery" -> ContextCompat.getColor(context, R.color.success)
             else -> ContextCompat.getColor(context, R.color.primary)
         }
 
@@ -216,7 +264,7 @@ object TicketNotificationHelper {
         }
     }
 
-    private fun fetchUrlWithCookies(startUrl: String, userAgent: String): String? {
+    private fun fetchUrlWithAuth(startUrl: String, userAgent: String, monitorToken: String?): String? {
         var currentUrl = startUrl
         repeat(4) {
             val cookies = try {
@@ -231,6 +279,7 @@ object TicketNotificationHelper {
                 readTimeout = 8000
                 if (userAgent.isNotBlank()) setRequestProperty("User-Agent", userAgent)
                 if (cookies.isNotEmpty()) setRequestProperty("Cookie", cookies)
+                if (!monitorToken.isNullOrBlank()) setRequestProperty("X-Linko-Token", monitorToken)
             }
             val code = conn.responseCode
             if (code in listOf(301, 302, 303, 307, 308)) {

@@ -8,6 +8,7 @@ $page_title = 'Store & Inventory';
 $page_subtitle = 'Manage items and track physical inventory';
 include '../includes/header.php';
 include 'includes/sidebar.php';
+require_once '../includes/store_helpers.php';
 
 // Fetch Items
 $items_query = "SELECT * FROM item_tbl ORDER BY id DESC";
@@ -24,11 +25,11 @@ if ($items_result && $items_result->num_rows > 0) {
 }
 
 // Fetch Store Inventory
-$store_query = "SELECT s.*, i.item_name, e.full_name as employee_name, cr.id as connection_request_id 
+$store_query = "SELECT s.*, i.item_name, e.full_name as employee_name,
+                       (SELECT MAX(cr.id) FROM connection_request_tbl cr WHERE cr.onu_sn = s.barcode_id) as connection_request_id
                 FROM store_tbl s 
                 JOIN item_tbl i ON s.item_id = i.id 
                 LEFT JOIN employee_tbl e ON s.delivered_to = e.id 
-                LEFT JOIN connection_request_tbl cr ON s.barcode_id = cr.onu_sn 
                 ORDER BY s.id DESC";
 $store_result = $conn->query($store_query);
 
@@ -51,22 +52,9 @@ if ($store_result && $store_result->num_rows > 0) {
             ];
         }
         
-        $is_in_stock = empty($row['connection_request_id']) && empty($row['return_reason']) && empty($row['employee_name']);
-        $current_status = '';
-        if ($is_in_stock) {
-            $current_status = 'In Stock';
-        } elseif (!empty($row['return_reason'])) {
-            $current_status = $row['return_reason']; // Damaged, Replace, Warranty
-            if ($current_status == 'Damaged') $current_status = 'Damage';
-        } elseif (!empty($row['connection_request_id'])) {
-            $current_status = 'Used';
-        } elseif (!empty($row['employee_name'])) {
-            if ($row['delivery_status'] == 'pending') {
-                $current_status = 'Not approve yet';
-            } else {
-                $current_status = 'Delivered';
-            }
-        }
+        $st_info = get_store_item_status_info($row);
+        $is_in_stock = $st_info['is_in_stock'];
+        $current_status = $st_info['current_status'];
         
         if (isset($category_stats[$item_name][$current_status])) {
             $category_stats[$item_name][$current_status]++;
@@ -245,21 +233,9 @@ if ($employees_result && $employees_result->num_rows > 0) {
                     <tbody style="border-top: 1px solid var(--border-slate-200);">
                         <?php if ($store_result && $store_result->num_rows > 0): ?>
                             <?php $i = 1; while ($row = $store_result->fetch_assoc()): 
-                                $is_in_stock = empty($row['connection_request_id']) && empty($row['return_reason']) && empty($row['employee_name']);
-                                $current_status = '';
-                                if ($is_in_stock) {
-            $current_status = 'In Stock';
-        } elseif (!empty($row['return_reason'])) {
-                                    $current_status = $row['return_reason']; // Damaged, Replace, Warranty
-                                } elseif (!empty($row['connection_request_id'])) {
-            $current_status = 'Used';
-        } elseif (!empty($row['employee_name'])) {
-                                    if ($row['delivery_status'] == 'pending') {
-                                        $current_status = 'Not approve yet';
-                                    } else {
-                                        $current_status = 'Delivered';
-                                    }
-                                }
+                                $st_info = get_store_item_status_info($row);
+                                $is_in_stock = $st_info['is_in_stock'];
+                                $current_status = $st_info['current_status'];
                             ?>
                             <tr style="<?= $is_in_stock ? 'background-color: #f0fdf4;' : '' ?>">
                                 <td class="text-slate-500" style="font-size: 11px; padding: 12px 16px;"><?= $i++ ?></td>

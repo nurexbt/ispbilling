@@ -170,6 +170,14 @@ try {
                                 $hist_old->close();
                             }
                         }
+
+                        // Unlink old ONU SN from prior connection requests so Manager approval moves it cleanly to In Stock
+                        $clr_old_cr = $conn->prepare("UPDATE connection_request_tbl SET onu_sn = NULL WHERE onu_sn = ? AND id != ?");
+                        if ($clr_old_cr) {
+                            $clr_old_cr->bind_param("si", $old_onu_sn, $request_id);
+                            $clr_old_cr->execute();
+                            $clr_old_cr->close();
+                        }
                     } catch (Throwable $e) {}
                 }
 

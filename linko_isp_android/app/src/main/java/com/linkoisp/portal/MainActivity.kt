@@ -176,6 +176,7 @@ class MainActivity : AppCompatActivity() {
         updatePrinterStatusPill()
         TicketNotificationHelper.ensureChannel(this)
         TicketNotificationHelper.scheduleBackgroundPolling(this)
+        TicketNotificationHelper.startMonitorService(this)
         requestNotificationPermissionIfNeeded()
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -201,7 +202,7 @@ class MainActivity : AppCompatActivity() {
         if (!AppPrefs.isUrlConfigured(this)) {
             showServerSettingsDialog(isFirstLaunch = true)
         } else if (intent?.getBooleanExtra(TicketNotificationHelper.EXTRA_OPEN_TICKETS, false) == true) {
-            openSupportTicketsFromNotification()
+            openPathFromNotification(intent.getStringExtra(TicketNotificationHelper.EXTRA_OPEN_PATH))
         } else {
             loadPortalUrl(AppPrefs.getPortalUrl(this))
         }
@@ -211,7 +212,7 @@ class MainActivity : AppCompatActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         if (intent.getBooleanExtra(TicketNotificationHelper.EXTRA_OPEN_TICKETS, false) && AppPrefs.isUrlConfigured(this)) {
-            openSupportTicketsFromNotification()
+            openPathFromNotification(intent.getStringExtra(TicketNotificationHelper.EXTRA_OPEN_PATH))
         }
     }
 
@@ -231,9 +232,10 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
-    private fun openSupportTicketsFromNotification() {
+    private fun openPathFromNotification(explicitPath: String?) {
         val base = AppPrefs.getPortalUrl(this)
-        val path = AppPrefs.getTicketsPath(this)
+        val path = explicitPath?.trim()?.trimStart('/')?.takeIf { it.isNotEmpty() }
+            ?: AppPrefs.getTicketsPath(this)
         loadPortalUrl("$base/$path")
     }
 
@@ -325,6 +327,9 @@ class MainActivity : AppCompatActivity() {
                 swipeRefresh.isRefreshing = false
                 pageProgress.visibility = View.GONE
                 CookieManager.getInstance().flush()
+                if (url != null && url.contains("logout.php", ignoreCase = true)) {
+                    AppPrefs.clearMonitorToken(this@MainActivity)
+                }
                 triggerImmediateTicketPoll()
 
                 val isPrintable = isPrintablePageUrl(url)
@@ -828,8 +833,10 @@ class MainActivity : AppCompatActivity() {
                 AppPrefs.setTicketNotificationsEnabled(this, swTicketAlerts.isChecked)
                 if (swTicketAlerts.isChecked) {
                     requestNotificationPermissionIfNeeded()
+                    TicketNotificationHelper.startMonitorService(this)
                     startForegroundTicketPolling()
                 } else {
+                    TicketNotificationHelper.stopMonitorService(this)
                     stopForegroundTicketPolling()
                 }
                 loadPortalUrl(AppPrefs.getPortalUrl(this))

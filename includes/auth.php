@@ -249,7 +249,7 @@ if ($current_script == 'index.php') {
 }
 
 // Auto-check and ensure all required schema columns exist across tables (zero downtime on server deploy)
-if (isset($conn) && $conn instanceof mysqli && empty($_SESSION['__schema_verified_v7'])) {
+if (isset($conn) && $conn instanceof mysqli && empty($_SESSION['__schema_verified_v8'])) {
     try {
         // connection_request_tbl
         $chk_cr = $conn->query("SHOW COLUMNS FROM connection_request_tbl LIKE 'customer_id'");
@@ -424,8 +424,18 @@ if (isset($conn) && $conn instanceof mysqli && empty($_SESSION['__schema_verifie
             @$conn->query("ALTER TABLE support_ticket_tbl ADD INDEX `idx_ticket_assigned_to` (`assigned_to`)");
         }
 
+        // portal_user_tbl background notification token for Linko Android app
+        $chk_pu_tok = $conn->query("SHOW COLUMNS FROM portal_user_tbl LIKE 'app_notif_token'");
+        if ($chk_pu_tok && $chk_pu_tok->num_rows === 0) {
+            @$conn->query("ALTER TABLE portal_user_tbl ADD COLUMN app_notif_token VARCHAR(128) DEFAULT NULL");
+        }
+        $chk_pu_idx = $conn->query("SHOW INDEX FROM portal_user_tbl WHERE Key_name = 'idx_pu_app_token'");
+        if ($chk_pu_idx && $chk_pu_idx->num_rows === 0) {
+            @$conn->query("ALTER TABLE portal_user_tbl ADD INDEX `idx_pu_app_token` (`app_notif_token`)");
+        }
+
         if (session_status() === PHP_SESSION_ACTIVE) {
-            $_SESSION['__schema_verified_v7'] = true;
+            $_SESSION['__schema_verified_v8'] = true;
         }
     } catch (Throwable $e) {
         // Suppress to ensure requests continue smoothly

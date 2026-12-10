@@ -23,7 +23,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $conn->begin_transaction();
 
     try {
-        $stmt = $conn->prepare("UPDATE store_tbl SET delivered_to = NULL, delivery_status = 'pending', return_reason = ?, replace_new_id = ?, returned_at = NOW() WHERE id = ?");
+        $stmt = $conn->prepare("UPDATE store_tbl SET delivered_to = NULL, delivery_status = 'pending', return_reason = ?, replace_new_id = ?, returned_at = NOW(), approved_at = NULL WHERE id = ?");
         $stmt->bind_param("ssi", $return_reason, $replace_new_id, $store_id);
 
         if (!$stmt->execute()) {

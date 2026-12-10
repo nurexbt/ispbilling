@@ -15,6 +15,7 @@ object AppPrefs {
     private const val KEY_NOTIF_SEEDED = "ticket_notif_seeded"
     private const val KEY_NOTIFIED_KEYS = "ticket_notified_keys_ordered"
     private const val KEY_TICKETS_PATH = "ticket_portal_path"
+    private const val KEY_MONITOR_TOKEN = "app_monitor_token"
 
     private fun prefs(context: Context): SharedPreferences {
         return context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
@@ -115,5 +116,18 @@ object AppPrefs {
         if (clean.isNotEmpty()) {
             prefs(context).edit().putString(KEY_TICKETS_PATH, clean).apply()
         }
+    }
+
+    fun getMonitorToken(context: Context): String? = prefs(context).getString(KEY_MONITOR_TOKEN, null)
+
+    fun saveMonitorToken(context: Context, token: String) {
+        val clean = token.trim()
+        if (clean.isNotEmpty()) {
+            prefs(context).edit().putString(KEY_MONITOR_TOKEN, clean).apply()
+        }
+    }
+
+    fun clearMonitorToken(context: Context) {
+        prefs(context).edit().remove(KEY_MONITOR_TOKEN).apply()
     }
 }

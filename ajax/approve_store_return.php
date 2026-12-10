@@ -71,6 +71,16 @@ try {
         }
         $up->close();
 
+        // Clear matching onu_sn on historical connection requests so it cleanly shows In Stock
+        if (!empty($barcode)) {
+            $clr_cr = $conn->prepare("UPDATE connection_request_tbl SET onu_sn = NULL WHERE onu_sn = ?");
+            if ($clr_cr) {
+                $clr_cr->bind_param("s", $barcode);
+                $clr_cr->execute();
+                $clr_cr->close();
+            }
+        }
+
         $action_name = 'Approved to Store';
         $desc = "Approved by Manager " . $manager_name . " and added back to Store Stock (In Stock)." . ($note ? " Note: " . $note : "");
         $msg = "ONU $barcode successfully approved and added to Store Stock (In Stock).";
