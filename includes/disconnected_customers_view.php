@@ -94,13 +94,29 @@ if ($list_res) {
                         <th class="border-0 text-slate-500" style="font-size: 11px;">Service</th>
                         <th class="border-0 text-slate-500" style="font-size: 11px;">Schedule &amp; Moved</th>
                         <th class="border-0 text-slate-500" style="font-size: 11px;">Snapshot</th>
-                        <th class="border-0 text-slate-500 text-center" style="font-size: 11px; width: 130px;">Action</th>
+                        <th class="border-0 text-slate-500 text-center" style="font-size: 11px; width: 195px;">Action</th>
                     </tr>
                 </thead>
                 <tbody>
                     <?php foreach ($disc_rows as $r):
                         $netBal = floatval($r['advance_payment'] ?? 0) - floatval($r['previous_due'] ?? 0);
                         $balCls = $netBal < 0 ? 'text-danger fw-bold' : ($netBal > 0 ? 'text-success fw-bold' : 'text-slate-500');
+                        $histData = [
+                            'orig_id'                 => intval($r['original_customer_id']),
+                            'name'                    => (string)($r['name'] ?? '-'),
+                            'username'                => (string)($r['username'] ?? '-'),
+                            'connection_date'         => !empty($r['connection_date']) ? date('d M Y', strtotime($r['connection_date'])) : (!empty($r['original_created_at']) ? date('d M Y', strtotime($r['original_created_at'])) : 'N/A'),
+                            'inactive_date'           => !empty($r['inactive_date']) ? date('d M Y', strtotime($r['inactive_date'])) : 'N/A',
+                            'inactive_assigned_by'    => !empty($r['inactive_assigned_by']) ? (string)$r['inactive_assigned_by'] : 'Not Recorded',
+                            'inactive_effective_date' => !empty($r['inactive_effective_date']) ? date('d M Y', strtotime($r['inactive_effective_date'])) : 'Not Set',
+                            'move_date'               => !empty($r['disconnected_at']) ? date('d M Y, h:i A', strtotime($r['disconnected_at'])) : 'N/A',
+                            'moved_by'                => !empty($r['disconnected_by']) ? (string)$r['disconnected_by'] : 'Owner',
+                            'onu_sn'                  => (string)($r['onu_sn'] ?? ''),
+                            'onu_returned'            => !empty($r['onu_returned']) ? 1 : 0,
+                            'onu_return_reason'       => (string)($r['onu_return_reason'] ?? ''),
+                            'fiber_returned'          => !empty($r['fiber_returned']) ? 1 : 0,
+                            'disconnect_note'         => (string)($r['disconnect_note'] ?? '')
+                        ];
                     ?>
                     <tr>
                         <td>
@@ -161,6 +177,9 @@ if ($list_res) {
                         </td>
                         <td class="text-center">
                             <div class="d-flex justify-content-center gap-1">
+                                <button type="button" class="btn btn-sm btn-outline-primary view-disconnected-history-btn" data-history="<?= htmlspecialchars(json_encode($histData, JSON_UNESCAPED_UNICODE), ENT_QUOTES) ?>" title="View disconnection timeline &amp; return history" style="font-size: 11px;">
+                                    <i class="bi bi-clock-history"></i> History
+                                </button>
                                 <button type="button" class="btn btn-sm btn-outline-success restore-disconnected-btn" data-id="<?= intval($r['id']) ?>" data-name="<?= htmlspecialchars($r['name'], ENT_QUOTES) ?>" title="Restore customer back to active table" style="font-size: 11px;">
                                     <i class="bi bi-arrow-counterclockwise"></i> Restore
                                 </button>
@@ -173,6 +192,120 @@ if ($list_res) {
                     <?php endforeach; ?>
                 </tbody>
             </table>
+        </div>
+    </div>
+</div>
+
+<!-- Disconnected History Modal -->
+<div class="modal fade" id="disconnectedHistoryModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 520px;">
+        <div class="modal-content border-0 shadow-lg" style="border-radius: 16px; overflow: hidden;">
+            <div class="modal-header border-0 pb-2 pt-3 px-4" style="background: linear-gradient(135deg, #f8fafc 0%, #eef2ff 100%);">
+                <div class="d-flex align-items-center gap-2">
+                    <div class="d-flex align-items-center justify-content-center rounded-3 text-primary bg-white shadow-sm" style="width: 36px; height: 36px;">
+                        <i class="bi bi-clock-history fs-5"></i>
+                    </div>
+                    <div>
+                        <h6 class="modal-title fw-bold text-slate-900 mb-0" style="font-size: 14.5px;">Disconnection History</h6>
+                        <div class="text-slate-500" style="font-size: 11.5px;">
+                            <span id="dhClientName" class="fw-semibold text-slate-700">-</span>
+                            <span class="mx-1">&bull;</span>
+                            <span id="dhClientUsername" class="font-monospace text-primary">-</span>
+                            <span class="mx-1">&bull;</span>
+                            <span id="dhOrigId" class="font-monospace">#0</span>
+                        </div>
+                    </div>
+                </div>
+                <button type="button" class="btn-close shadow-none" data-bs-dismiss="modal" aria-label="Close" style="font-size: 11px;"></button>
+            </div>
+            <div class="modal-body px-4 py-3" style="background: #ffffff;">
+                <!-- Lifecycle Timeline -->
+                <div class="d-flex flex-column gap-2 mb-3">
+                    <div class="d-flex align-items-center justify-content-between p-2 rounded-3 border" style="background: #f8fafc; border-color: #e2e8f0 !important;">
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="badge rounded-circle p-2 bg-primary bg-opacity-10 text-primary"><i class="bi bi-plug"></i></span>
+                            <div>
+                                <div class="text-slate-500 fw-semibold" style="font-size: 10.5px; text-transform: uppercase;">Connection Date</div>
+                                <div id="dhConnDate" class="fw-bold text-slate-800" style="font-size: 12.5px;">-</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="d-flex align-items-center justify-content-between p-2 rounded-3 border" style="background: #fffbeb; border-color: #fde68a !important;">
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="badge rounded-circle p-2 bg-warning bg-opacity-25 text-warning-emphasis"><i class="bi bi-pause-circle"></i></span>
+                            <div>
+                                <div class="text-slate-500 fw-semibold" style="font-size: 10.5px; text-transform: uppercase;">Inactive Assigned Date</div>
+                                <div id="dhInactiveDate" class="fw-bold text-slate-800" style="font-size: 12.5px;">-</div>
+                            </div>
+                        </div>
+                        <div class="text-end">
+                            <div class="text-slate-400" style="font-size: 10px;">Assigned By</div>
+                            <span id="dhInactiveBy" class="badge bg-white text-slate-700 border border-warning-subtle" style="font-size: 11px;">-</span>
+                        </div>
+                    </div>
+
+                    <div class="d-flex align-items-center justify-content-between p-2 rounded-3 border" style="background: #fff1f2; border-color: #fecdd3 !important;">
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="badge rounded-circle p-2 bg-danger bg-opacity-10 text-danger"><i class="bi bi-calendar-event"></i></span>
+                            <div>
+                                <div class="text-slate-500 fw-semibold" style="font-size: 10.5px; text-transform: uppercase;">Effective Move Date</div>
+                                <div id="dhEffectiveDate" class="fw-bold text-danger" style="font-size: 12.5px;">-</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="d-flex align-items-center justify-content-between p-2 rounded-3 border" style="background: #fef2f2; border-color: #fecaca !important;">
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="badge rounded-circle p-2 bg-danger text-white"><i class="bi bi-box-arrow-right"></i></span>
+                            <div>
+                                <div class="text-slate-500 fw-semibold" style="font-size: 10.5px; text-transform: uppercase;">Move Date</div>
+                                <div id="dhMoveDate" class="fw-bold text-slate-900" style="font-size: 12.5px;">-</div>
+                            </div>
+                        </div>
+                        <div class="text-end">
+                            <div class="text-slate-400" style="font-size: 10px;">Moved By</div>
+                            <span id="dhMovedBy" class="badge bg-white text-danger border border-danger-subtle" style="font-size: 11px;">-</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Return Status Cards -->
+                <div class="row g-2">
+                    <div class="col-6">
+                        <div class="p-2 rounded-3 border h-100" style="background: #f8fafc; border-color: #e2e8f0 !important;">
+                            <div class="text-slate-500 fw-semibold mb-1" style="font-size: 10.5px; text-transform: uppercase;">
+                                <i class="bi bi-router me-1"></i>ONU Return Status
+                            </div>
+                            <div id="dhOnuBadgeWrap" class="mb-1"></div>
+                            <div id="dhOnuMeta" class="text-slate-600" style="font-size: 11px;">-</div>
+                            <div class="text-slate-400 mt-1" style="font-size: 10.5px;">
+                                By: <span id="dhOnuBy" class="fw-semibold text-slate-700">-</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-6">
+                        <div class="p-2 rounded-3 border h-100" style="background: #f8fafc; border-color: #e2e8f0 !important;">
+                            <div class="text-slate-500 fw-semibold mb-1" style="font-size: 10.5px; text-transform: uppercase;">
+                                <i class="bi bi-bezier2 me-1"></i>Fiber Return Status
+                            </div>
+                            <div id="dhFiberBadgeWrap" class="mb-1"></div>
+                            <div id="dhFiberMeta" class="text-slate-600" style="font-size: 11px;">-</div>
+                            <div class="text-slate-400 mt-1" style="font-size: 10.5px;">
+                                By: <span id="dhFiberBy" class="fw-semibold text-slate-700">-</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="dhNoteWrap" class="mt-2 p-2 rounded-3 border d-none" style="background: #f8fafc; border-color: #e2e8f0 !important;">
+                    <div class="text-slate-500 fw-semibold" style="font-size: 10px; text-transform: uppercase;">Disconnect Note</div>
+                    <div id="dhNoteText" class="text-slate-700" style="font-size: 11.5px;"></div>
+                </div>
+            </div>
+            <div class="modal-footer border-0 pt-0 pb-3 px-4">
+                <button type="button" class="btn btn-sm btn-light border px-3" data-bs-dismiss="modal" style="font-size: 12px;">Close</button>
+            </div>
         </div>
     </div>
 </div>
@@ -220,6 +353,57 @@ document.addEventListener('DOMContentLoaded', function() {
                 }
             });
         });
+    });
+
+    $(document).on('click', '.view-disconnected-history-btn', function() {
+        var h = $(this).data('history') || {};
+        $('#dhClientName').text(h.name || '-');
+        $('#dhClientUsername').text(h.username || '-');
+        $('#dhOrigId').text('#' + (h.orig_id || 0));
+        $('#dhConnDate').text(h.connection_date || 'N/A');
+        $('#dhInactiveDate').text(h.inactive_date || 'N/A');
+        $('#dhInactiveBy').text(h.inactive_assigned_by || 'Not Recorded');
+        $('#dhEffectiveDate').text(h.inactive_effective_date || 'Not Set');
+        $('#dhMoveDate').text(h.move_date || 'N/A');
+        var movedBy = h.moved_by || 'Owner';
+        $('#dhMovedBy').text(movedBy);
+        $('#dhOnuBy').text(movedBy);
+        $('#dhFiberBy').text(movedBy);
+
+        var onuBadge = '';
+        var onuMeta = '';
+        if (Number(h.onu_returned) === 1) {
+            onuBadge = '<span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25" style="font-size: 10.5px;"><i class="bi bi-check-circle-fill me-1"></i>Returned</span>';
+            onuMeta = 'Reason: ' + (h.onu_return_reason ? $('<div>').text(h.onu_return_reason).html() : 'Store') + (h.onu_sn ? (' &bull; SN: ' + $('<div>').text(h.onu_sn).html()) : '');
+        } else if (h.onu_sn) {
+            onuBadge = '<span class="badge bg-warning bg-opacity-10 text-warning-emphasis border border-warning border-opacity-25" style="font-size: 10.5px;"><i class="bi bi-x-circle me-1"></i>Not Returned</span>';
+            onuMeta = 'Customer Own / Retained &bull; SN: ' + $('<div>').text(h.onu_sn).html();
+        } else {
+            onuBadge = '<span class="badge bg-light text-slate-600 border border-slate-200" style="font-size: 10.5px;">Not Applicable</span>';
+            onuMeta = 'No store ONU assigned';
+        }
+        $('#dhOnuBadgeWrap').html(onuBadge);
+        $('#dhOnuMeta').html(onuMeta);
+
+        if (Number(h.fiber_returned) === 1) {
+            $('#dhFiberBadgeWrap').html('<span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25" style="font-size: 10.5px;"><i class="bi bi-check-circle-fill me-1"></i>Returned</span>');
+            $('#dhFiberMeta').text('Drop fiber collected & logged');
+        } else {
+            $('#dhFiberBadgeWrap').html('<span class="badge bg-light text-slate-600 border border-slate-200" style="font-size: 10.5px;"><i class="bi bi-dash-circle me-1"></i>Not Returned</span>');
+            $('#dhFiberMeta').text('Fiber not marked as returned');
+        }
+
+        if (h.disconnect_note) {
+            $('#dhNoteText').text(h.disconnect_note);
+            $('#dhNoteWrap').removeClass('d-none');
+        } else {
+            $('#dhNoteWrap').addClass('d-none');
+        }
+
+        var modalEl = document.getElementById('disconnectedHistoryModal');
+        if (modalEl && typeof bootstrap !== 'undefined') {
+            bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        }
     });
 
     $(document).on('click', '.delete-disconnected-btn', function() {

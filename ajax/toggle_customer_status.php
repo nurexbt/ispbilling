@@ -132,12 +132,15 @@ if ($action_status === 'Inactive') {
     }
 }
 
-// 3. Update customer_tbl status (bill paused, pppoe_status 'disable', keep inactive_date & inactive_effective_date)
+// 3. Update customer_tbl status (bill paused, pppoe_status 'disable', keep inactive_date, inactive_effective_date & inactive_assigned_by)
 if ($action_status === 'Inactive') {
-    $up = $conn->prepare("UPDATE customer_tbl SET status = ?, pppoe_status = 'disable', inactive_date = ?, inactive_effective_date = ? WHERE id = ?");
-    $up->bind_param("sssi", $action_status, $inactive_date, $inactive_effective_date, $customer_id);
+    $inactive_assigned_by = function_exists('get_current_user_name')
+        ? get_current_user_name($conn)
+        : ($_SESSION['full_name'] ?? ($_SESSION['username'] ?? 'System'));
+    $up = $conn->prepare("UPDATE customer_tbl SET status = ?, pppoe_status = 'disable', inactive_date = ?, inactive_effective_date = ?, inactive_assigned_by = ? WHERE id = ?");
+    $up->bind_param("ssssi", $action_status, $inactive_date, $inactive_effective_date, $inactive_assigned_by, $customer_id);
 } else {
-    $up = $conn->prepare("UPDATE customer_tbl SET status = ?, inactive_date = NULL, inactive_effective_date = NULL WHERE id = ?");
+    $up = $conn->prepare("UPDATE customer_tbl SET status = ?, inactive_date = NULL, inactive_effective_date = NULL, inactive_assigned_by = NULL WHERE id = ?");
     $up->bind_param("si", $action_status, $customer_id);
 }
 

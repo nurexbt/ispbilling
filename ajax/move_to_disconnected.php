@@ -192,7 +192,7 @@ try {
             router_id, package_id, router_name, package_name, username, password,
             package_price, discount, is_special, connection_date, promise_date,
             billing_date, payment_cycle_date, connection_fee, deposit, advance_payment,
-            total_paid, pppoe_status, note, status, inactive_date, inactive_effective_date, is_special_user,
+            total_paid, pppoe_status, note, status, inactive_date, inactive_effective_date, inactive_assigned_by, is_special_user,
             original_created_at, onu_submitted_by, disconnected_by, disconnect_note,
             onu_returned, onu_return_reason, fiber_returned
         ) VALUES (
@@ -201,7 +201,7 @@ try {
             ?, ?, ?, ?, ?, ?,
             ?, ?, ?, ?, ?,
             ?, ?, ?, ?, ?,
-            ?, ?, ?, 'Inactive', ?, ?, ?,
+            ?, ?, ?, 'Inactive', ?, ?, ?, ?,
             ?, ?, ?, ?,
             ?, ?, ?
         )");
@@ -241,21 +241,22 @@ try {
     $adv_pay           = floatval($cust['advance_payment'] ?? 0);
     $pppoe_status      = ($cust['pppoe_status'] === 'enable' || $cust['pppoe_status'] === 'disable') ? $cust['pppoe_status'] : 'disable';
     $note              = $cust['note'] ?? null;
-    $inactive_date     = !empty($cust['inactive_date']) ? $cust['inactive_date'] : date('Y-m-d');
-    $inactive_eff_date = !empty($cust['inactive_effective_date']) ? $cust['inactive_effective_date'] : null;
-    $is_special_user   = intval($cust['is_special_user'] ?? 0);
-    $orig_created_at   = !empty($cust['created_at']) ? $cust['created_at'] : null;
-    $onu_sub_by        = $cust['onu_submitted_by'] ?? null;
-    $disc_note_val     = $disconnect_note !== '' ? $disconnect_note : null;
+    $inactive_date        = !empty($cust['inactive_date']) ? $cust['inactive_date'] : date('Y-m-d');
+    $inactive_eff_date    = !empty($cust['inactive_effective_date']) ? $cust['inactive_effective_date'] : null;
+    $inactive_assigned_by = !empty($cust['inactive_assigned_by']) ? $cust['inactive_assigned_by'] : null;
+    $is_special_user      = intval($cust['is_special_user'] ?? 0);
+    $orig_created_at      = !empty($cust['created_at']) ? $cust['created_at'] : null;
+    $onu_sub_by           = $cust['onu_submitted_by'] ?? null;
+    $disc_note_val        = $disconnect_note !== '' ? $disconnect_note : null;
 
     $ins->bind_param(
-        "isssssidiisssiissssddissssddddssssissssisi",
+        "isssssidiisssiissssddissssddddsssssissssisi",
         $orig_id, $name, $nid_no, $phone, $email, $onu_sn, $is_existing,
         $prev_due, $area_id, $subarea_id, $area_name, $subarea_name, $address,
         $router_id, $package_id, $router_name, $package_name, $username, $password,
         $package_price, $discount, $is_special, $conn_date, $promise_date,
         $billing_date, $cycle_date, $conn_fee, $deposit, $adv_pay,
-        $total_paid, $pppoe_status, $note, $inactive_date, $inactive_eff_date, $is_special_user,
+        $total_paid, $pppoe_status, $note, $inactive_date, $inactive_eff_date, $inactive_assigned_by, $is_special_user,
         $orig_created_at, $onu_sub_by, $disconnected_by, $disc_note_val,
         $onu_returned_val, $onu_reason_val, $fiber_returned
     );

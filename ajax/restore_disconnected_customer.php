@@ -74,19 +74,19 @@ try {
         if (!$chk || $chk->num_rows === 0) $package_id = null;
     }
 
-    // Restore as Active with cleared inactive_date (pppoe_status stays 'disable' until re-enabled)
+    // Restore as Active with cleared inactive_date, inactive_effective_date, and inactive_assigned_by (pppoe_status stays 'disable' until re-enabled)
     $ins = $conn->prepare("INSERT INTO customer_tbl (
             name, nid_no, phone, email, onu_sn, is_existing_customer, previous_due,
             area_id, subarea_id, address, router_id, package_id, username, password,
             package_price, discount, is_special, connection_date, promise_date,
             billing_date, payment_cycle_date, connection_fee, deposit, advance_payment,
-            pppoe_status, note, status, inactive_date, inactive_effective_date, is_special_user, onu_submitted_by
+            pppoe_status, note, status, inactive_date, inactive_effective_date, inactive_assigned_by, is_special_user, onu_submitted_by
         ) VALUES (
             ?, ?, ?, ?, ?, ?, ?,
             ?, ?, ?, ?, ?, ?, ?,
             ?, ?, ?, ?, ?,
             ?, ?, ?, ?, ?,
-            'disable', ?, 'Active', NULL, NULL, ?, ?
+            'disable', ?, 'Active', NULL, NULL, NULL, ?, ?
         )");
     if (!$ins) {
         throw new Exception("Database prepare error: " . $conn->error);

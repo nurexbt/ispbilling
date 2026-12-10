@@ -249,7 +249,7 @@ if ($current_script == 'index.php') {
 }
 
 // Auto-check and ensure all required schema columns exist across tables (zero downtime on server deploy)
-if (isset($conn) && $conn instanceof mysqli && empty($_SESSION['__schema_verified_v8'])) {
+if (isset($conn) && $conn instanceof mysqli && empty($_SESSION['__schema_verified_v9'])) {
     try {
         // connection_request_tbl
         $chk_cr = $conn->query("SHOW COLUMNS FROM connection_request_tbl LIKE 'customer_id'");
@@ -281,6 +281,10 @@ if (isset($conn) && $conn instanceof mysqli && empty($_SESSION['__schema_verifie
         $chk_ceff = $conn->query("SHOW COLUMNS FROM customer_tbl LIKE 'inactive_effective_date'");
         if ($chk_ceff && $chk_ceff->num_rows === 0) {
             @$conn->query("ALTER TABLE customer_tbl ADD COLUMN inactive_effective_date DATE DEFAULT NULL AFTER inactive_date");
+        }
+        $chk_caby = $conn->query("SHOW COLUMNS FROM customer_tbl LIKE 'inactive_assigned_by'");
+        if ($chk_caby && $chk_caby->num_rows === 0) {
+            @$conn->query("ALTER TABLE customer_tbl ADD COLUMN inactive_assigned_by VARCHAR(100) DEFAULT NULL AFTER inactive_effective_date");
         }
 
         // disconnected_customer_tbl (archived customers moved manually by Owner)
@@ -321,6 +325,7 @@ if (isset($conn) && $conn instanceof mysqli && empty($_SESSION['__schema_verifie
             status ENUM('Active','Inactive','Disconnected') DEFAULT 'Inactive',
             inactive_date DATE DEFAULT NULL,
             inactive_effective_date DATE DEFAULT NULL,
+            inactive_assigned_by VARCHAR(100) DEFAULT NULL,
             is_special_user TINYINT(1) DEFAULT 0,
             original_created_at TIMESTAMP NULL DEFAULT NULL,
             onu_submitted_by VARCHAR(100) DEFAULT NULL,
@@ -351,6 +356,10 @@ if (isset($conn) && $conn instanceof mysqli && empty($_SESSION['__schema_verifie
         $chk_d_fib = $conn->query("SHOW COLUMNS FROM disconnected_customer_tbl LIKE 'fiber_returned'");
         if ($chk_d_fib && $chk_d_fib->num_rows === 0) {
             @$conn->query("ALTER TABLE disconnected_customer_tbl ADD COLUMN fiber_returned TINYINT(1) DEFAULT 0 AFTER onu_return_reason");
+        }
+        $chk_d_aby = $conn->query("SHOW COLUMNS FROM disconnected_customer_tbl LIKE 'inactive_assigned_by'");
+        if ($chk_d_aby && $chk_d_aby->num_rows === 0) {
+            @$conn->query("ALTER TABLE disconnected_customer_tbl ADD COLUMN inactive_assigned_by VARCHAR(100) DEFAULT NULL AFTER inactive_effective_date");
         }
 
         // store_tbl
@@ -435,7 +444,7 @@ if (isset($conn) && $conn instanceof mysqli && empty($_SESSION['__schema_verifie
         }
 
         if (session_status() === PHP_SESSION_ACTIVE) {
-            $_SESSION['__schema_verified_v8'] = true;
+            $_SESSION['__schema_verified_v9'] = true;
         }
     } catch (Throwable $e) {
         // Suppress to ensure requests continue smoothly
