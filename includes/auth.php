@@ -249,7 +249,7 @@ if ($current_script == 'index.php') {
 }
 
 // Auto-check and ensure all required schema columns exist across tables (zero downtime on server deploy)
-if (isset($conn) && $conn instanceof mysqli && empty($_SESSION['__schema_verified_v9'])) {
+if (isset($conn) && $conn instanceof mysqli && empty($_SESSION['__schema_verified_v10'])) {
     try {
         // connection_request_tbl
         $chk_cr = $conn->query("SHOW COLUMNS FROM connection_request_tbl LIKE 'customer_id'");
@@ -371,22 +371,22 @@ if (isset($conn) && $conn instanceof mysqli && empty($_SESSION['__schema_verifie
         if ($chk_rn && $chk_rn->num_rows === 0) {
             @$conn->query("ALTER TABLE store_tbl ADD COLUMN replace_new_id VARCHAR(100) DEFAULT NULL");
         }
-        $chk_da = $conn->query("SHOW COLUMNS FROM store_tbl LIKE 'delivered_at'");
-        if ($chk_da && $chk_da->num_rows === 0) {
-            @$conn->query("ALTER TABLE store_tbl ADD COLUMN delivered_at TIMESTAMP NULL DEFAULT NULL");
+        $storeTsCols = ['delivered_at', 'approved_at', 'used_at', 'returned_at'];
+        foreach ($storeTsCols as $tsCol) {
+            $chk_ts = $conn->query("SHOW COLUMNS FROM store_tbl LIKE '{$tsCol}'");
+            if ($chk_ts && $chk_ts->num_rows === 0) {
+                @$conn->query("ALTER TABLE store_tbl ADD COLUMN `{$tsCol}` TIMESTAMP NULL DEFAULT NULL");
+            } elseif ($chk_ts && ($colDef = $chk_ts->fetch_assoc())) {
+                if (strtoupper($colDef['Null'] ?? '') !== 'YES' || $colDef['Default'] !== null) {
+                    @$conn->query("ALTER TABLE store_tbl MODIFY COLUMN `{$tsCol}` TIMESTAMP NULL DEFAULT NULL");
+                }
+            }
         }
-        $chk_aa = $conn->query("SHOW COLUMNS FROM store_tbl LIKE 'approved_at'");
-        if ($chk_aa && $chk_aa->num_rows === 0) {
-            @$conn->query("ALTER TABLE store_tbl ADD COLUMN approved_at TIMESTAMP NULL DEFAULT NULL");
-        }
-        $chk_ua = $conn->query("SHOW COLUMNS FROM store_tbl LIKE 'used_at'");
-        if ($chk_ua && $chk_ua->num_rows === 0) {
-            @$conn->query("ALTER TABLE store_tbl ADD COLUMN used_at TIMESTAMP NULL DEFAULT NULL");
-        }
-        $chk_ra = $conn->query("SHOW COLUMNS FROM store_tbl LIKE 'returned_at'");
-        if ($chk_ra && $chk_ra->num_rows === 0) {
-            @$conn->query("ALTER TABLE store_tbl ADD COLUMN returned_at TIMESTAMP NULL DEFAULT NULL");
-        }
+        // Clear any MySQL zero-dates or bogus pre-delivery used_at defaults on un-delivered store rows
+        @$conn->query("UPDATE store_tbl SET delivered_at = NULL WHERE CAST(delivered_at AS CHAR) LIKE '0000-00-00%'");
+        @$conn->query("UPDATE store_tbl SET approved_at = NULL WHERE CAST(approved_at AS CHAR) LIKE '0000-00-00%'");
+        @$conn->query("UPDATE store_tbl SET returned_at = NULL WHERE CAST(returned_at AS CHAR) LIKE '0000-00-00%'");
+        @$conn->query("UPDATE store_tbl SET used_at = NULL WHERE CAST(used_at AS CHAR) LIKE '0000-00-00%' OR (delivered_to IS NULL AND delivered_at IS NULL AND delivery_status = 'pending' AND approved_at IS NULL AND returned_at IS NULL AND (return_reason IS NULL OR return_reason = '') AND used_at IS NOT NULL)");
         @$conn->query("ALTER TABLE store_tbl MODIFY COLUMN delivery_status ENUM('pending','accepted','rejected','used') DEFAULT 'pending'");
 
         @$conn->query("CREATE TABLE IF NOT EXISTS login_attempts_tbl (
@@ -444,7 +444,7 @@ if (isset($conn) && $conn instanceof mysqli && empty($_SESSION['__schema_verifie
         }
 
         if (session_status() === PHP_SESSION_ACTIVE) {
-            $_SESSION['__schema_verified_v9'] = true;
+            $_SESSION['__schema_verified_v10'] = true;
         }
     } catch (Throwable $e) {
         // Suppress to ensure requests continue smoothly

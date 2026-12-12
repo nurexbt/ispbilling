@@ -25,7 +25,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     $conn->begin_transaction();
 
     try {
-        $stmt = $conn->prepare("INSERT INTO store_tbl (item_id, barcode_id) VALUES (?, ?)");
+        $stmt = $conn->prepare("INSERT INTO store_tbl (item_id, barcode_id, delivered_to, delivery_status, return_reason, replace_new_id, delivered_at, approved_at, used_at, returned_at) VALUES (?, ?, NULL, 'pending', NULL, NULL, NULL, NULL, NULL, NULL)");
         if (!$stmt) {
             throw new Exception("Prepare failed: " . $conn->error);
         }

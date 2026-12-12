@@ -150,11 +150,11 @@ if ($items_res) {
     }
 }
 
-$equip_query = "SELECT i.item_name, s.delivery_status, cr.id as used_cr 
+$equip_query = "SELECT i.item_name, s.delivery_status,
+                       (SELECT MAX(cr.id) FROM connection_request_tbl cr WHERE cr.onu_sn = s.barcode_id AND (s.created_at IS NULL OR cr.created_at >= s.created_at)) as used_cr 
                 FROM store_tbl s 
                 JOIN item_tbl i ON s.item_id = i.id 
-                LEFT JOIN connection_request_tbl cr ON s.barcode_id = cr.onu_sn 
-                WHERE s.delivered_to = '$employee_id' AND (s.return_reason IS NULL OR s.return_reason = '')";
+                WHERE s.delivered_to = '$employee_id' AND (s.return_reason IS NULL OR s.return_reason = '') AND s.used_at IS NULL";
 $equip_result = $conn->query($equip_query);
 if ($equip_result) {
     while($row = $equip_result->fetch_assoc()) {

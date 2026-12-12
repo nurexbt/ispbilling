@@ -30,7 +30,7 @@ if ($items_result && $items_result->num_rows > 0) {
 
 // Fetch Store Inventory
 $store_query = "SELECT s.*, i.item_name, e.full_name as employee_name,
-                       (SELECT MAX(cr.id) FROM connection_request_tbl cr WHERE cr.onu_sn = s.barcode_id) as connection_request_id
+                       (SELECT MAX(cr.id) FROM connection_request_tbl cr WHERE cr.onu_sn = s.barcode_id AND (s.created_at IS NULL OR cr.created_at >= s.created_at)) as connection_request_id
                 FROM store_tbl s 
                 JOIN item_tbl i ON s.item_id = i.id 
                 LEFT JOIN employee_tbl e ON s.delivered_to = e.id 
@@ -195,22 +195,18 @@ if ($employees_result && $employees_result->num_rows > 0) {
                                 </td>
                                 <td style="padding: 12px 16px;" data-search="<?= htmlspecialchars($current_status) ?>">
                                     <?php
-                                    $time_format = 'd M, h:ia';
-                                    
-                                    $s_added = 'completed'; 
-                                    $s_delivered = !empty($row['delivered_at']) ? 'completed' : '';
-                                    $s_approved = !empty($row['approved_at']) ? 'completed' : '';
-                                    $s_used = !empty($row['used_at']) ? 'completed' : '';
-                                    $s_returned = !empty($row['returned_at']) ? 'error' : '';
-
-                                    // if current state is last one without next, we could mark it active, but completed is fine.
-                                    
-                                    $t_added = date($time_format, strtotime($row['created_at']));
-                                    $t_delivered = !empty($row['delivered_at']) ? date($time_format, strtotime($row['delivered_at'])) : '';
-                                    $t_approved = !empty($row['approved_at']) ? date($time_format, strtotime($row['approved_at'])) : '';
-                                    $t_used = !empty($row['used_at']) ? date($time_format, strtotime($row['used_at'])) : '';
-                                    $t_returned = !empty($row['returned_at']) ? date($time_format, strtotime($row['returned_at'])) : '';
-                                    $return_label = !empty($row['return_reason']) ? htmlspecialchars($row['return_reason']) : 'Return';
+                                    $stepper = get_store_stepper_state($row, $st_info);
+                                    $s_added = $stepper['s_added'];
+                                    $s_delivered = $stepper['s_delivered'];
+                                    $s_approved = $stepper['s_approved'];
+                                    $s_used = $stepper['s_used'];
+                                    $s_returned = $stepper['s_returned'];
+                                    $t_added = $stepper['t_added'];
+                                    $t_delivered = $stepper['t_delivered'];
+                                    $t_approved = $stepper['t_approved'];
+                                    $t_used = $stepper['t_used'];
+                                    $t_returned = $stepper['t_returned'];
+                                    $return_label = $stepper['return_label'];
                                     ?>
 
                                     <div class="stepper-wrapper">
