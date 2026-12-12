@@ -12,27 +12,17 @@ if (!has_permission('amount_collect_view')) {
 }
 
 include 'includes/sidebar.php';
+require_once 'includes/collection_period_helper.php';
 
-// Fetch filters
-$filter_date_from = $_GET['date_from'] ?? '';
-$filter_date_to = $_GET['date_to'] ?? '';
+// Resolve Month / Year / Date Range filter (Default: Current Month)
+$period = resolve_collection_period($_GET, $conn);
+$filter_date_from = ($period['mode'] === 'custom_range') ? $period['date_from'] : '';
+$filter_date_to   = ($period['mode'] === 'custom_range') ? $period['date_to'] : '';
 
-// Build query
-$where_clauses = ["1=1"];
+// Build payment query
 $params = [];
 $types = "";
-
-if (!empty($filter_date_from)) {
-    $where_clauses[] = "payment_date >= ?";
-    $params[] = $filter_date_from;
-    $types .= "s";
-}
-if (!empty($filter_date_to)) {
-    $where_clauses[] = "payment_date <= ?";
-    $params[] = $filter_date_to;
-    $types .= "s";
-}
-
+$where_clauses = array_merge(["1=1"], build_period_date_sql("payment_date", $period, $params, $types, false));
 $where_sql = implode(" AND ", $where_clauses);
 
 $query = "SELECT 
@@ -51,20 +41,9 @@ $stmt->execute();
 $result = $stmt->get_result();
 
 // Fetch handovers
-$ho_where_clauses = ["1=1"];
 $ho_params = [];
 $ho_types = "";
-
-if (!empty($filter_date_from)) {
-    $ho_where_clauses[] = "handover_date >= ?";
-    $ho_params[] = $filter_date_from . " 00:00:00";
-    $ho_types .= "s";
-}
-if (!empty($filter_date_to)) {
-    $ho_where_clauses[] = "handover_date <= ?";
-    $ho_params[] = $filter_date_to . " 23:59:59";
-    $ho_types .= "s";
-}
+$ho_where_clauses = array_merge(["1=1"], build_period_date_sql("handover_date", $period, $ho_params, $ho_types, true));
 $ho_where_sql = implode(" AND ", $ho_where_clauses);
 
 $ho_query = "SELECT processor_name, SUM(amount) as total FROM collector_handover_tbl WHERE $ho_where_sql GROUP BY processor_name";
@@ -90,27 +69,53 @@ while ($row = $result->fetch_assoc()) {
     $grand_total += $row['total_collected'];
 }
 $stmt->close();
+
+$cur_month_totals = $period['is_current_month']
+    ? [
+        'collected'   => floatval($grand_total),
+        'handed_over' => floatval($total_handover_all),
+        'due'         => max(0.0, floatval($grand_total) - floatval($total_handover_all)),
+        'label'       => $period['cur_month_label'],
+      ]
+    : get_current_month_collection_totals($conn);
 ?>
 
 <div class="container-fluid pt-2">
 
+    <!-- Current Month & Active Period Strip -->
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-1 mb-2 px-3 py-2 rounded-3 border" style="background: #f8fafc; border-color: #e2e8f0 !important;">
+        <div class="d-flex align-items-center gap-2">
+            <span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle px-2 py-1" style="font-size: 11px;">
+                <i class="bi bi-calendar3 me-1"></i>Showing: <?= htmlspecialchars($period['label']) ?><?= $period['is_current_month'] ? ' (Current Month)' : '' ?>
+            </span>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2" style="font-size: 11.5px;">
+            <span class="fw-bold text-primary"><i class="bi bi-calendar-check me-1"></i>Current Month (<?= htmlspecialchars($cur_month_totals['label']) ?>):</span>
+            <span class="text-slate-700">Collected <strong style="color:#0284c7;">৳<?= number_format($cur_month_totals['collected'], 2) ?></strong></span>
+            <span class="text-slate-400">&bull;</span>
+            <span class="text-slate-700">Handed <strong style="color:#16a34a;">৳<?= number_format($cur_month_totals['handed_over'], 2) ?></strong></span>
+            <span class="text-slate-400">&bull;</span>
+            <span class="text-slate-700">Due <strong style="color:#e11d48;">৳<?= number_format($cur_month_totals['due'], 2) ?></strong></span>
+        </div>
+    </div>
+
     <!-- Summary Cards -->
-    <div class="row g-3 mt-1 mb-3">
+    <div class="row g-3 mb-3">
         <div class="col-12 col-md-4">
             <div class="dashboard-card p-3 text-center border-0" style="border-left: 3px solid #0ea5e9 !important; border-radius: 10px; background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%);">
-                <div class="text-slate-500 mb-1" style="font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px;">Grand Total Collected</div>
+                <div class="text-slate-500 mb-1" style="font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px;">Total Collected (<?= htmlspecialchars($period['label']) ?>)</div>
                 <div class="fw-bold" style="font-size: 20px; color: #0ea5e9;">৳<?= number_format($grand_total, 2) ?></div>
             </div>
         </div>
         <div class="col-12 col-md-4">
             <div class="dashboard-card p-3 text-center border-0" style="border-left: 3px solid #22c55e !important; border-radius: 10px; background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);">
-                <div class="text-slate-500 mb-1" style="font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px;">Total Handed Over</div>
+                <div class="text-slate-500 mb-1" style="font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px;">Total Handed Over (<?= htmlspecialchars($period['label']) ?>)</div>
                 <div class="fw-bold" style="font-size: 20px; color: #22c55e;">৳<?= number_format($total_handover_all, 2) ?></div>
             </div>
         </div>
         <div class="col-12 col-md-4">
             <div class="dashboard-card p-3 text-center border-0" style="border-left: 3px solid #f43f5e !important; border-radius: 10px; background: linear-gradient(135deg, #fff1f2 0%, #ffe4e6 100%);">
-                <div class="text-slate-500 mb-1" style="font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px;">Total Due</div>
+                <div class="text-slate-500 mb-1" style="font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px;">Total Due (<?= htmlspecialchars($period['label']) ?>)</div>
                 <div class="fw-bold" style="font-size: 20px; color: #f43f5e;">৳<?= number_format(max(0, $grand_total - $total_handover_all), 2) ?></div>
             </div>
         </div>
@@ -123,10 +128,23 @@ $stmt->close();
         <div class="d-flex flex-wrap justify-content-between align-items-center p-3 border-bottom border-slate-100 gap-2">
             <div class="d-flex align-items-center gap-2 flex-wrap">
                 <form method="GET" class="d-flex flex-wrap gap-2 align-items-center" id="filterForm">
-                    <input type="date" name="date_from" class="form-control form-control-sm border-slate-200 shadow-none" value="<?= htmlspecialchars($filter_date_from) ?>" style="width: 135px; font-size: 12px;" placeholder="From Date" title="From Date">
-                    <input type="date" name="date_to" class="form-control form-control-sm border-slate-200 shadow-none" value="<?= htmlspecialchars($filter_date_to) ?>" style="width: 135px; font-size: 12px;" placeholder="To Date" title="To Date">
+                    <select name="month" id="filterMonth" class="form-select form-select-sm border-slate-200 shadow-none" style="width: auto; min-width: 125px; font-size: 12px;" title="Select Month">
+                        <option value="all" <?= $period['month'] === 'all' ? 'selected' : '' ?>>All Months</option>
+                        <?php foreach ($period['months'] as $mVal => $mName): ?>
+                        <option value="<?= $mVal ?>" <?= $period['month'] === $mVal ? 'selected' : '' ?>><?= $mName ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                    <select name="year" id="filterYear" class="form-select form-select-sm border-slate-200 shadow-none" style="width: auto; min-width: 95px; font-size: 12px;" title="Select Year">
+                        <option value="all" <?= $period['year'] === 'all' ? 'selected' : '' ?>>All Years</option>
+                        <?php foreach ($period['years'] as $yVal): ?>
+                        <option value="<?= $yVal ?>" <?= $period['year'] === $yVal ? 'selected' : '' ?>><?= $yVal ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                    <input type="date" name="date_from" id="filterDateFrom" class="form-control form-control-sm border-slate-200 shadow-none" value="<?= htmlspecialchars($filter_date_from) ?>" style="width: 130px; font-size: 12px;" placeholder="From Date" title="Custom From Date">
+                    <input type="date" name="date_to" id="filterDateTo" class="form-control form-control-sm border-slate-200 shadow-none" value="<?= htmlspecialchars($filter_date_to) ?>" style="width: 130px; font-size: 12px;" placeholder="To Date" title="Custom To Date">
                     <button type="submit" class="btn btn-sm btn-primary shadow-none px-3" style="font-size: 12px;"><i class="bi bi-funnel me-1"></i>Filter</button>
-                    <a href="amount_collect.php" class="btn btn-sm btn-light border-slate-200 shadow-none px-3" style="font-size: 12px;"><i class="bi bi-x-circle me-1"></i>Clear</a>
+                    <a href="amount_collect.php" class="btn btn-sm btn-outline-primary shadow-none px-2" style="font-size: 12px;" title="Reset to Current Month"><i class="bi bi-calendar-check me-1"></i>Current Month</a>
+                    <a href="amount_collect.php?month=all&amp;year=all" class="btn btn-sm btn-light border-slate-200 shadow-none px-2" style="font-size: 12px;">All Time</a>
                 </form>
             </div>
             <div>
@@ -305,6 +323,10 @@ $stmt->close();
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script>
     $(document).ready(function() {
+        $('#filterMonth, #filterYear').on('change', function() {
+            $('#filterDateFrom, #filterDateTo').val('');
+        });
+
         // Trigger Ledger Modal
         $('.view-ledger-btn').on('click', function() {
             var processor = $(this).data('processor');
@@ -315,10 +337,19 @@ $stmt->close();
             var modal = new bootstrap.Modal(document.getElementById('ledgerModal'));
             modal.show();
 
+            var ledgerPost = { processed_by: processor };
+            <?php if ($period['mode'] === 'custom_range'): ?>
+            ledgerPost.date_from = <?= json_encode($period['date_from']) ?>;
+            ledgerPost.date_to   = <?= json_encode($period['date_to']) ?>;
+            <?php else: ?>
+            ledgerPost.month = <?= json_encode($period['month']) ?>;
+            ledgerPost.year  = <?= json_encode($period['year']) ?>;
+            <?php endif; ?>
+
             $.ajax({
                 url: 'ajax/get_processor_ledger.php',
                 type: 'POST',
-                data: { processed_by: processor },
+                data: ledgerPost,
                 success: function(response) {
                     $('#ledgerLoader').attr('style', 'display: none !important;');
                     $('#ledgerContent').append(response);
