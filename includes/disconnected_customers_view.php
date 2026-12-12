@@ -9,6 +9,8 @@ $disc_rows = [];
 $total_disc = 0;
 $month_disc = 0;
 $total_disc_due = 0.0;
+$onu_pending_count = 0;
+$fiber_pending_count = 0;
 
 $stat_res = @$conn->query("SELECT
         COUNT(*) AS total_disc,
@@ -29,44 +31,94 @@ $list_res = @$conn->query("SELECT d.*,
     ORDER BY d.disconnected_at DESC, d.id DESC");
 if ($list_res) {
     while ($r = $list_res->fetch_assoc()) {
+        if (!empty($r['is_store_onu']) && empty($r['onu_returned'])) {
+            $onu_pending_count++;
+        }
+        if (empty($r['fiber_returned'])) {
+            $fiber_pending_count++;
+        }
         $disc_rows[] = $r;
     }
 }
 ?>
 
+<style>
+.disc-filter-card {
+    cursor: pointer;
+    transition: transform 0.16s ease, box-shadow 0.16s ease, outline-color 0.16s ease;
+}
+.disc-filter-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 22px -8px rgba(15, 23, 42, 0.16) !important;
+}
+.disc-filter-card.active-filter {
+    outline: 2px solid #2563eb;
+    outline-offset: -2px;
+    box-shadow: 0 8px 20px -6px rgba(37, 99, 235, 0.28) !important;
+}
+</style>
+
 <div class="container-fluid pt-2">
     <!-- Top Summary Cards -->
     <div class="row g-3 mb-3">
-        <div class="col-6 col-md-4">
-            <div class="dashboard-card p-3 d-flex align-items-center border-0 shadow-sm h-100" style="border-left: 4px solid #dc2626 !important; border-radius: 12px; background: linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%);">
-                <div class="bg-white rounded-circle d-flex justify-content-center align-items-center shadow-sm me-3 flex-shrink-0" style="width: 44px; height: 44px;">
+        <div class="col-6 col-md-4 col-xl">
+            <div class="dashboard-card disc-filter-card p-3 d-flex align-items-center border-0 shadow-sm h-100 active-filter" data-filter-card="" title="Show all disconnected customers" style="border-left: 4px solid #dc2626 !important; border-radius: 12px; background: linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%);">
+                <div class="bg-white rounded-circle d-flex justify-content-center align-items-center shadow-sm me-3 flex-shrink-0" style="width: 42px; height: 42px;">
                     <i class="bi bi-person-dash-fill fs-5 text-danger"></i>
                 </div>
                 <div class="overflow-hidden">
-                    <div class="text-slate-500 mb-1 text-truncate" style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">Total Disconnected</div>
-                    <div class="fw-bold text-truncate" style="font-size: 22px; color: #b91c1c; line-height: 1;"><?= number_format($total_disc) ?></div>
+                    <div class="text-slate-500 mb-1 text-truncate" style="font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px;">Total Disconnected</div>
+                    <div class="fw-bold text-truncate" style="font-size: 21px; color: #b91c1c; line-height: 1;"><?= number_format($total_disc) ?></div>
                 </div>
             </div>
         </div>
-        <div class="col-6 col-md-4">
+        <div class="col-6 col-md-4 col-xl">
             <div class="dashboard-card p-3 d-flex align-items-center border-0 shadow-sm h-100" style="border-left: 4px solid #f59e0b !important; border-radius: 12px; background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);">
-                <div class="bg-white rounded-circle d-flex justify-content-center align-items-center shadow-sm me-3 flex-shrink-0" style="width: 44px; height: 44px;">
+                <div class="bg-white rounded-circle d-flex justify-content-center align-items-center shadow-sm me-3 flex-shrink-0" style="width: 42px; height: 42px;">
                     <i class="bi bi-calendar2-minus fs-5 text-warning"></i>
                 </div>
                 <div class="overflow-hidden">
-                    <div class="text-slate-500 mb-1 text-truncate" style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">This Month</div>
-                    <div class="fw-bold text-truncate" style="font-size: 22px; color: #b45309; line-height: 1;"><?= number_format($month_disc) ?></div>
+                    <div class="text-slate-500 mb-1 text-truncate" style="font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px;">This Month</div>
+                    <div class="fw-bold text-truncate" style="font-size: 21px; color: #b45309; line-height: 1;"><?= number_format($month_disc) ?></div>
                 </div>
             </div>
         </div>
-        <div class="col-12 col-md-4">
+        <div class="col-6 col-md-4 col-xl">
+            <div class="dashboard-card disc-filter-card p-3 d-flex align-items-center border-0 shadow-sm h-100" data-filter-card="onu_pending" title="Click to filter ONU Return Pending records" style="border-left: 4px solid #ea580c !important; border-radius: 12px; background: linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%);">
+                <div class="bg-white rounded-circle d-flex justify-content-center align-items-center shadow-sm me-3 flex-shrink-0" style="width: 42px; height: 42px;">
+                    <i class="bi bi-router fs-5" style="color: #ea580c;"></i>
+                </div>
+                <div class="overflow-hidden">
+                    <div class="text-slate-500 mb-1 text-truncate" style="font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px;">ONU Return Pending</div>
+                    <div class="d-flex align-items-baseline gap-2">
+                        <span class="fw-bold text-truncate" style="font-size: 21px; color: #c2410c; line-height: 1;"><?= number_format($onu_pending_count) ?></span>
+                        <span class="text-slate-500" style="font-size: 10px;">Click to filter</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-6 col-xl">
+            <div class="dashboard-card disc-filter-card p-3 d-flex align-items-center border-0 shadow-sm h-100" data-filter-card="fiber_pending" title="Click to filter Fiber Return Pending records" style="border-left: 4px solid #2563eb !important; border-radius: 12px; background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);">
+                <div class="bg-white rounded-circle d-flex justify-content-center align-items-center shadow-sm me-3 flex-shrink-0" style="width: 42px; height: 42px;">
+                    <i class="bi bi-bezier2 fs-5 text-primary"></i>
+                </div>
+                <div class="overflow-hidden">
+                    <div class="text-slate-500 mb-1 text-truncate" style="font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px;">Fiber Return Pending</div>
+                    <div class="d-flex align-items-baseline gap-2">
+                        <span class="fw-bold text-truncate" style="font-size: 21px; color: #1d4ed8; line-height: 1;"><?= number_format($fiber_pending_count) ?></span>
+                        <span class="text-slate-500" style="font-size: 10px;">Click to filter</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-12 col-md-6 col-xl">
             <div class="dashboard-card p-3 d-flex align-items-center border-0 shadow-sm h-100" style="border-left: 4px solid #64748b !important; border-radius: 12px; background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%);">
-                <div class="bg-white rounded-circle d-flex justify-content-center align-items-center shadow-sm me-3 flex-shrink-0" style="width: 44px; height: 44px;">
+                <div class="bg-white rounded-circle d-flex justify-content-center align-items-center shadow-sm me-3 flex-shrink-0" style="width: 42px; height: 42px;">
                     <i class="bi bi-cash-stack fs-5 text-slate-600"></i>
                 </div>
                 <div class="overflow-hidden">
-                    <div class="text-slate-500 mb-1 text-truncate" style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">Due Balance Snapshot</div>
-                    <div class="fw-bold text-truncate" style="font-size: 22px; color: #334155; line-height: 1;">৳<?= number_format($total_disc_due, 2) ?></div>
+                    <div class="text-slate-500 mb-1 text-truncate" style="font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px;">Due Balance Snapshot</div>
+                    <div class="fw-bold text-truncate" style="font-size: 21px; color: #334155; line-height: 1;">৳<?= number_format($total_disc_due, 2) ?></div>
                 </div>
             </div>
         </div>
@@ -389,8 +441,25 @@ document.addEventListener('DOMContentLoaded', function() {
         return true;
     });
 
+    function syncReturnFilterCards(val) {
+        $('.disc-filter-card').removeClass('active-filter');
+        $('.disc-filter-card[data-filter-card="' + (val || '') + '"]').addClass('active-filter');
+    }
+
     $('#filterReturnStatus').on('change', function() {
+        syncReturnFilterCards($(this).val());
         discTable.draw();
+    });
+
+    $(document).on('click', '.disc-filter-card', function() {
+        var target = String($(this).attr('data-filter-card') || '');
+        var cur = String($('#filterReturnStatus').val() || '');
+        var next = (target !== '' && cur === target) ? '' : target;
+        $('#filterReturnStatus').val(next).trigger('change');
+        var tblEl = document.getElementById('disconnectedTable');
+        if (tblEl && tblEl.scrollIntoView) {
+            tblEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
     });
 
     $(document).on('click', '.return-disc-onu-btn', function() {
