@@ -32,10 +32,6 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 $customer_id        = intval($_POST['customer_id'] ?? $_POST['id'] ?? 0);
 $disconnect_note    = trim($_POST['disconnect_note'] ?? '');
 $remove_mikrotik    = ($_POST['remove_mikrotik'] ?? '0') === '1';
-$onu_returned_req   = ($_POST['onu_returned'] ?? '0') === '1';
-$onu_return_reason  = trim($_POST['onu_return_reason'] ?? '');
-$onu_replace_new_id = trim($_POST['onu_replace_new_id'] ?? '');
-$fiber_returned     = ($_POST['fiber_returned'] ?? '0') === '1' ? 1 : 0;
 
 if ($customer_id <= 0) {
     echo json_encode(['status' => 'error', 'message' => 'Invalid customer ID provided.']);
@@ -87,92 +83,11 @@ try {
         exit;
     }
 
-    // 2. Check if customer ONU is a Company Store ONU (not Customer Own ONU) and process Store Return
+    // 2. Capture mover & archive with ONU / Fiber return deferred until after disconnect
     $disconnected_by = function_exists('get_current_user_name') ? get_current_user_name($conn) : ($_SESSION['username'] ?? 'Owner');
-    $cust_onu_sn = trim($cust['onu_sn'] ?? '');
-    $store_onu_id = 0;
-    if ($cust_onu_sn !== '' && stripos($cust_onu_sn, 'Customer-') !== 0) {
-        $chk_st = $conn->prepare("SELECT id FROM store_tbl WHERE barcode_id = ? LIMIT 1 FOR UPDATE");
-        if ($chk_st) {
-            $chk_st->bind_param("s", $cust_onu_sn);
-            $chk_st->execute();
-            $st_res = $chk_st->get_result();
-            if ($st_res && ($st_row = $st_res->fetch_assoc())) {
-                $store_onu_id = intval($st_row['id']);
-            }
-            $chk_st->close();
-        }
-    }
-
     $onu_returned_val = 0;
     $onu_reason_val   = null;
-    if ($store_onu_id > 0) {
-        $allowed_reasons = ['Disconnected Customer', 'Damage', 'Warranty', 'Replace'];
-        if (!$onu_returned_req || !in_array($onu_return_reason, $allowed_reasons, true)) {
-            $conn->rollback();
-            echo json_encode([
-                'status' => 'error',
-                'message' => "Customer uses Store ONU ({$cust_onu_sn}). Please confirm ONU Return and select Return Reason before moving."
-            ]);
-            exit;
-        }
-
-        if ($onu_return_reason === 'Disconnected Customer') {
-            // Return directly into Store Inventory as In Stock (available for reuse)
-            $up_st = $conn->prepare("UPDATE store_tbl SET delivery_status = 'pending', delivered_to = NULL, return_reason = NULL, replace_new_id = NULL, delivered_at = NULL, approved_at = NOW(), used_at = NULL, returned_at = NULL WHERE id = ?");
-            if (!$up_st) {
-                throw new Exception("Failed to prepare store ONU restock: " . $conn->error);
-            }
-            $up_st->bind_param("i", $store_onu_id);
-            if (!$up_st->execute()) {
-                $err = $up_st->error;
-                $up_st->close();
-                throw new Exception("Failed to restore ONU to In Stock: " . $err);
-            }
-            $up_st->close();
-
-            $hist_action = 'Returned';
-            $hist_desc = 'Returned - Reason: Disconnected Customer (Added back to Store Stock / In Stock) — Customer: ' . ($cust['name'] ?? '') . (!empty($cust['username']) ? ' (' . $cust['username'] . ')' : '');
-        } else {
-            $rep_val = ($onu_return_reason === 'Replace' && $onu_replace_new_id !== '') ? $onu_replace_new_id : null;
-            $up_st = $conn->prepare("UPDATE store_tbl SET delivered_to = NULL, delivery_status = 'pending', return_reason = ?, replace_new_id = ?, returned_at = NOW(), approved_at = NULL WHERE id = ?");
-            if (!$up_st) {
-                throw new Exception("Failed to prepare store ONU return: " . $conn->error);
-            }
-            $up_st->bind_param("ssi", $onu_return_reason, $rep_val, $store_onu_id);
-            if (!$up_st->execute()) {
-                $err = $up_st->error;
-                $up_st->close();
-                throw new Exception("Failed to update store ONU return status: " . $err);
-            }
-            $up_st->close();
-
-            $hist_action = 'Returned';
-            $hist_desc = 'Returned - Reason: ' . $onu_return_reason;
-            if ($onu_return_reason === 'Replace' && !empty($rep_val)) {
-                $hist_desc .= ' (Replacement ID: ' . $rep_val . ')';
-            }
-            $hist_desc .= ' — Customer Disconnected: ' . ($cust['name'] ?? '') . (!empty($cust['username']) ? ' (' . $cust['username'] . ')' : '');
-        }
-
-        $hist_stmt = $conn->prepare("INSERT INTO store_item_history_tbl (store_id, action, description, action_by) VALUES (?, ?, ?, ?)");
-        if ($hist_stmt) {
-            $hist_stmt->bind_param("isss", $store_onu_id, $hist_action, $hist_desc, $disconnected_by);
-            $hist_stmt->execute();
-            $hist_stmt->close();
-        }
-
-        // Clear matching onu_sn on connection_request_tbl so Store stock approval can cleanly mark In Stock
-        $clr_cr = $conn->prepare("UPDATE connection_request_tbl SET onu_sn = NULL WHERE onu_sn = ?");
-        if ($clr_cr) {
-            $clr_cr->bind_param("s", $cust_onu_sn);
-            $clr_cr->execute();
-            $clr_cr->close();
-        }
-
-        $onu_returned_val = 1;
-        $onu_reason_val   = $onu_return_reason;
-    }
+    $fiber_returned   = 0;
 
     // 2.5 Snapshot total_paid from payment_tbl before CASCADE deletes child rows
     $total_paid = 0.00;

@@ -548,30 +548,11 @@ window.BillsoftInactive = (function() {
 
                 if (!customerId) return;
 
-                var onuBoxHtml = '';
-                if (isStoreOnu) {
-                    onuBoxHtml =
-                        '<div class="disconnect-switch-box mb-2" style="border-color:#fbbf24;background:rgba(245,158,11,0.08);">' +
-                            '<div class="d-flex align-items-center justify-content-between gap-2">' +
-                                '<label for="swalOnuReturned" class="mb-0 text-slate-800 cursor-pointer" style="font-size:11.5px;line-height:1.25;">' +
-                                    '<span class="fw-bold d-block"><i class="bi bi-arrow-return-left text-warning me-1"></i>Return Store ONU <span class="text-danger">*</span></span>' +
-                                    '<span class="text-slate-500" style="font-size:10px;">SN: <code>' + escHtml(onuSn) + '</code></span>' +
-                                '</label>' +
-                                '<div class="form-check form-switch m-0 flex-shrink-0">' +
-                                    '<input class="form-check-input shadow-none" type="checkbox" role="switch" id="swalOnuReturned" style="cursor:pointer;">' +
-                                '</div>' +
-                            '</div>' +
-                            '<div class="mt-2" id="swalOnuReasonWrap">' +
-                                '<select id="swalOnuReturnReason" class="form-select form-select-sm shadow-none" style="border-radius:8px;font-size:12px;">' +
-                                    '<option value="" disabled>Select Return Reason...</option>' +
-                                    '<option value="Disconnected Customer" selected>Disconnected Customer (Add to In Stock)</option>' +
-                                    '<option value="Replace">Replace (Manager Stock Approval)</option>' +
-                                    '<option value="Warranty">Warranty</option>' +
-                                    '<option value="Damage">Damage</option>' +
-                                '</select>' +
-                                '<input type="text" id="swalOnuReplaceNewId" class="form-control form-control-sm shadow-none mt-1 d-none" style="border-radius:8px;font-size:12px;" placeholder="Replacement Item ID/Barcode (optional)...">' +
-                            '</div>' +
-                        '</div>';
+                var onuChipText = 'No Store ONU';
+                if (isStoreOnu && onuSn) {
+                    onuChipText = 'Store ONU: ' + onuSn + ' (Return after move)';
+                } else if (onuSn) {
+                    onuChipText = 'Customer Own ONU (' + onuSn + ')';
                 }
 
                 Swal.fire({
@@ -592,17 +573,10 @@ window.BillsoftInactive = (function() {
                             '<div class="inactive-effect-strip">' +
                                 (inactiveDt ? '<span class="inactive-effect-chip"><i class="bi bi-calendar-check text-secondary"></i>Set: ' + escHtml(inactiveDt) + '</span>' : '') +
                                 (effDt ? '<span class="inactive-effect-chip"><i class="bi bi-bell-fill text-danger"></i>Move: ' + escHtml(effDt) + '</span>' : '') +
-                                (!isStoreOnu ? '<span class="inactive-effect-chip"><i class="bi bi-hdd-network text-info"></i>' + (onuSn ? 'Customer Own ONU (' + escHtml(onuSn) + ')' : 'No Store ONU') + '</span>' : '') +
+                                '<span class="inactive-effect-chip"><i class="bi bi-hdd-network text-info"></i>' + escHtml(onuChipText) + '</span>' +
                             '</div>' +
-                            onuBoxHtml +
-                            '<div class="disconnect-switch-box d-flex align-items-center justify-content-between gap-2 mb-2">' +
-                                '<label for="swalFiberReturned" class="mb-0 text-slate-700 cursor-pointer" style="font-size:11.5px;line-height:1.25;">' +
-                                    '<span class="fw-semibold d-block"><i class="bi bi-bezier2 text-primary me-1"></i>Fiber Return</span>' +
-                                    '<span class="text-slate-400" style="font-size:10px;">Mark drop fiber cable collected</span>' +
-                                '</label>' +
-                                '<div class="form-check form-switch m-0 flex-shrink-0">' +
-                                    '<input class="form-check-input shadow-none" type="checkbox" role="switch" id="swalFiberReturned" style="cursor:pointer;">' +
-                                '</div>' +
+                            '<div class="alert alert-light border border-slate-200 py-2 px-2 mb-2 text-slate-600" style="font-size:11px;border-radius:10px;">' +
+                                '<i class="bi bi-info-circle text-primary me-1"></i>ONU Return &amp; Fiber Return can be completed after moving in <strong>Disconnected Customers</strong>.' +
                             '</div>' +
                             '<label for="swalDisconnectNote" class="form-label fw-semibold mb-1 text-slate-700" style="font-size:11.5px;">Disconnect Note <span class="text-slate-400 fw-normal">(Optional)</span></label>' +
                             '<input type="text" id="swalDisconnectNote" class="form-control form-control-sm shadow-none mb-2" style="border-radius:10px;font-size:12.5px;padding:7px 10px;" placeholder="e.g. Shifted home, permanent disconnect...">' +
@@ -626,38 +600,8 @@ window.BillsoftInactive = (function() {
                         cancelButton: 'btn btn-sm btn-light border px-3 fw-medium rounded-pill'
                     },
                     buttonsStyling: false,
-                    didOpen: function(popupEl) {
-                        var $p = $(popupEl);
-                        $p.on('change', '#swalOnuReturnReason', function() {
-                            if ($(this).val() === 'Replace') {
-                                $p.find('#swalOnuReplaceNewId').removeClass('d-none');
-                            } else {
-                                $p.find('#swalOnuReplaceNewId').addClass('d-none').val('');
-                            }
-                        });
-                    },
                     preConfirm: function() {
-                        var onuReturned = '0';
-                        var onuReturnReason = '';
-                        var onuReplaceNewId = '';
-                        if (isStoreOnu) {
-                            if (!$('#swalOnuReturned').is(':checked')) {
-                                Swal.showValidationMessage('Please check Return Store ONU before moving.');
-                                return false;
-                            }
-                            onuReturnReason = $('#swalOnuReturnReason').val() || '';
-                            if (!onuReturnReason) {
-                                Swal.showValidationMessage('Please select ONU Return Reason (Warranty, Replace, or Damage).');
-                                return false;
-                            }
-                            onuReturned = '1';
-                            onuReplaceNewId = $('#swalOnuReplaceNewId').val() || '';
-                        }
                         return {
-                            onuReturned: onuReturned,
-                            onuReturnReason: onuReturnReason,
-                            onuReplaceNewId: onuReplaceNewId,
-                            fiberReturned: $('#swalFiberReturned').is(':checked') ? '1' : '0',
                             noteVal: $('#swalDisconnectNote').val() || '',
                             removeMk: $('#swalRemoveMikrotik').is(':checked') ? '1' : '0'
                         };
@@ -667,7 +611,7 @@ window.BillsoftInactive = (function() {
 
                     Swal.fire({
                         title: 'Moving Customer...',
-                        text: 'Processing returns & archiving to Disconnected table.',
+                        text: 'Archiving customer to Disconnected table.',
                         allowOutsideClick: false,
                         allowEscapeKey: false,
                         didOpen: function() { Swal.showLoading(); }
@@ -678,10 +622,6 @@ window.BillsoftInactive = (function() {
                         type: 'POST',
                         data: {
                             customer_id: customerId,
-                            onu_returned: res.value.onuReturned,
-                            onu_return_reason: res.value.onuReturnReason,
-                            onu_replace_new_id: res.value.onuReplaceNewId,
-                            fiber_returned: res.value.fiberReturned,
                             disconnect_note: res.value.noteVal,
                             remove_mikrotik: res.value.removeMk
                         },

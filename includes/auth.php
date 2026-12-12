@@ -249,7 +249,7 @@ if ($current_script == 'index.php') {
 }
 
 // Auto-check and ensure all required schema columns exist across tables (zero downtime on server deploy)
-if (isset($conn) && $conn instanceof mysqli && empty($_SESSION['__schema_verified_v10'])) {
+if (isset($conn) && $conn instanceof mysqli && empty($_SESSION['__schema_verified_v11'])) {
     try {
         // connection_request_tbl
         $chk_cr = $conn->query("SHOW COLUMNS FROM connection_request_tbl LIKE 'customer_id'");
@@ -334,7 +334,11 @@ if (isset($conn) && $conn instanceof mysqli && empty($_SESSION['__schema_verifie
             disconnect_note TEXT DEFAULT NULL,
             onu_returned TINYINT(1) DEFAULT 0,
             onu_return_reason VARCHAR(50) DEFAULT NULL,
+            onu_returned_by VARCHAR(100) DEFAULT NULL,
+            onu_returned_at TIMESTAMP NULL DEFAULT NULL,
             fiber_returned TINYINT(1) DEFAULT 0,
+            fiber_returned_by VARCHAR(100) DEFAULT NULL,
+            fiber_returned_at TIMESTAMP NULL DEFAULT NULL,
             KEY idx_disc_orig_id (original_customer_id),
             KEY idx_disc_username (username),
             KEY idx_disc_inactive_date (inactive_date),
@@ -356,6 +360,22 @@ if (isset($conn) && $conn instanceof mysqli && empty($_SESSION['__schema_verifie
         $chk_d_fib = $conn->query("SHOW COLUMNS FROM disconnected_customer_tbl LIKE 'fiber_returned'");
         if ($chk_d_fib && $chk_d_fib->num_rows === 0) {
             @$conn->query("ALTER TABLE disconnected_customer_tbl ADD COLUMN fiber_returned TINYINT(1) DEFAULT 0 AFTER onu_return_reason");
+        }
+        $chk_d_onub = $conn->query("SHOW COLUMNS FROM disconnected_customer_tbl LIKE 'onu_returned_by'");
+        if ($chk_d_onub && $chk_d_onub->num_rows === 0) {
+            @$conn->query("ALTER TABLE disconnected_customer_tbl ADD COLUMN onu_returned_by VARCHAR(100) DEFAULT NULL AFTER onu_return_reason");
+        }
+        $chk_d_onua = $conn->query("SHOW COLUMNS FROM disconnected_customer_tbl LIKE 'onu_returned_at'");
+        if ($chk_d_onua && $chk_d_onua->num_rows === 0) {
+            @$conn->query("ALTER TABLE disconnected_customer_tbl ADD COLUMN onu_returned_at TIMESTAMP NULL DEFAULT NULL AFTER onu_returned_by");
+        }
+        $chk_d_fibb = $conn->query("SHOW COLUMNS FROM disconnected_customer_tbl LIKE 'fiber_returned_by'");
+        if ($chk_d_fibb && $chk_d_fibb->num_rows === 0) {
+            @$conn->query("ALTER TABLE disconnected_customer_tbl ADD COLUMN fiber_returned_by VARCHAR(100) DEFAULT NULL AFTER fiber_returned");
+        }
+        $chk_d_fiba = $conn->query("SHOW COLUMNS FROM disconnected_customer_tbl LIKE 'fiber_returned_at'");
+        if ($chk_d_fiba && $chk_d_fiba->num_rows === 0) {
+            @$conn->query("ALTER TABLE disconnected_customer_tbl ADD COLUMN fiber_returned_at TIMESTAMP NULL DEFAULT NULL AFTER fiber_returned_by");
         }
         $chk_d_aby = $conn->query("SHOW COLUMNS FROM disconnected_customer_tbl LIKE 'inactive_assigned_by'");
         if ($chk_d_aby && $chk_d_aby->num_rows === 0) {
@@ -444,7 +464,7 @@ if (isset($conn) && $conn instanceof mysqli && empty($_SESSION['__schema_verifie
         }
 
         if (session_status() === PHP_SESSION_ACTIVE) {
-            $_SESSION['__schema_verified_v10'] = true;
+            $_SESSION['__schema_verified_v11'] = true;
         }
     } catch (Throwable $e) {
         // Suppress to ensure requests continue smoothly

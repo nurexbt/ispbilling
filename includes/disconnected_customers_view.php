@@ -21,7 +21,12 @@ if ($stat_res && ($sr = $stat_res->fetch_assoc())) {
     $total_disc_due = floatval($sr['total_due'] ?? 0);
 }
 
-$list_res = @$conn->query("SELECT * FROM disconnected_customer_tbl ORDER BY disconnected_at DESC, id DESC");
+$list_res = @$conn->query("SELECT d.*,
+        CASE WHEN d.onu_sn IS NOT NULL AND d.onu_sn != '' AND LOWER(d.onu_sn) NOT LIKE 'customer-%'
+             AND EXISTS(SELECT 1 FROM store_tbl st WHERE st.barcode_id = d.onu_sn)
+             THEN 1 ELSE 0 END AS is_store_onu
+    FROM disconnected_customer_tbl d
+    ORDER BY d.disconnected_at DESC, d.id DESC");
 if ($list_res) {
     while ($r = $list_res->fetch_assoc()) {
         $disc_rows[] = $r;
@@ -70,8 +75,14 @@ if ($list_res) {
     <!-- Disconnected Table Card -->
     <div class="dashboard-card p-0 border-0 shadow-sm">
         <div class="d-flex flex-wrap justify-content-between align-items-center p-3 border-bottom border-slate-100 gap-2">
-            <div class="d-flex align-items-center gap-2">
+            <div class="d-flex flex-wrap align-items-center gap-2">
                 <input type="text" id="searchDisconnected" class="toolbar-input" placeholder="Search disconnected customers...">
+                <select id="filterReturnStatus" class="form-select form-select-sm border-slate-200 shadow-none" style="width: auto; min-width: 170px; font-size: 12px; border-radius: 8px;">
+                    <option value="">All Return Status</option>
+                    <option value="onu_pending">ONU Return Pending</option>
+                    <option value="fiber_pending">Fiber Return Pending</option>
+                    <option value="all_returned">ONU &amp; Fiber Returned</option>
+                </select>
             </div>
             <div class="d-flex gap-2">
                 <a href="customer.php?stat_filter=today-inactive" class="btn btn-sm btn-white border-slate-200 shadow-sm d-flex align-items-center gap-1" style="font-size: 12px; font-weight: 500; color: #be123c;">
@@ -93,6 +104,7 @@ if ($list_res) {
                         <th class="border-0 text-slate-500" style="font-size: 11px;">Location</th>
                         <th class="border-0 text-slate-500" style="font-size: 11px;">Service</th>
                         <th class="border-0 text-slate-500" style="font-size: 11px;">Schedule &amp; Moved</th>
+                        <th class="border-0 text-slate-500" style="font-size: 11px; min-width: 190px;">Return Status</th>
                         <th class="border-0 text-slate-500" style="font-size: 11px;">Snapshot</th>
                         <th class="border-0 text-slate-500 text-center" style="font-size: 11px; width: 195px;">Action</th>
                     </tr>
@@ -101,6 +113,13 @@ if ($list_res) {
                     <?php foreach ($disc_rows as $r):
                         $netBal = floatval($r['advance_payment'] ?? 0) - floatval($r['previous_due'] ?? 0);
                         $balCls = $netBal < 0 ? 'text-danger fw-bold' : ($netBal > 0 ? 'text-success fw-bold' : 'text-slate-500');
+                        $onuReturned = !empty($r['onu_returned']);
+                        $fiberReturned = !empty($r['fiber_returned']);
+                        $isStoreOnu = !empty($r['is_store_onu']);
+                        $onuReturnedBy = !empty($r['onu_returned_by']) ? (string)$r['onu_returned_by'] : (!empty($r['disconnected_by']) ? (string)$r['disconnected_by'] : 'Owner');
+                        $fiberReturnedBy = !empty($r['fiber_returned_by']) ? (string)$r['fiber_returned_by'] : (!empty($r['disconnected_by']) ? (string)$r['disconnected_by'] : 'Owner');
+                        $onuReturnedAt = !empty($r['onu_returned_at']) ? date('d M Y, h:i A', strtotime($r['onu_returned_at'])) : '';
+                        $fiberReturnedAt = !empty($r['fiber_returned_at']) ? date('d M Y, h:i A', strtotime($r['fiber_returned_at'])) : '';
                         $histData = [
                             'orig_id'                 => intval($r['original_customer_id']),
                             'name'                    => (string)($r['name'] ?? '-'),
@@ -112,13 +131,18 @@ if ($list_res) {
                             'move_date'               => !empty($r['disconnected_at']) ? date('d M Y, h:i A', strtotime($r['disconnected_at'])) : 'N/A',
                             'moved_by'                => !empty($r['disconnected_by']) ? (string)$r['disconnected_by'] : 'Owner',
                             'onu_sn'                  => (string)($r['onu_sn'] ?? ''),
-                            'onu_returned'            => !empty($r['onu_returned']) ? 1 : 0,
+                            'is_store_onu'            => $isStoreOnu ? 1 : 0,
+                            'onu_returned'            => $onuReturned ? 1 : 0,
                             'onu_return_reason'       => (string)($r['onu_return_reason'] ?? ''),
-                            'fiber_returned'          => !empty($r['fiber_returned']) ? 1 : 0,
+                            'onu_returned_by'         => $onuReturned ? $onuReturnedBy : '',
+                            'onu_returned_at'         => $onuReturnedAt,
+                            'fiber_returned'          => $fiberReturned ? 1 : 0,
+                            'fiber_returned_by'       => $fiberReturned ? $fiberReturnedBy : '',
+                            'fiber_returned_at'       => $fiberReturnedAt,
                             'disconnect_note'         => (string)($r['disconnect_note'] ?? '')
                         ];
                     ?>
-                    <tr>
+                    <tr data-onu-pending="<?= ($isStoreOnu && !$onuReturned) ? '1' : '0' ?>" data-fiber-pending="<?= !$fiberReturned ? '1' : '0' ?>" data-onu-returned="<?= $onuReturned ? '1' : '0' ?>" data-fiber-returned="<?= $fiberReturned ? '1' : '0' ?>">
                         <td>
                             <span class="badge bg-light text-slate-700 border border-slate-200 font-monospace" style="font-size: 11px;">#<?= intval($r['original_customer_id']) ?></span>
                         </td>
@@ -130,18 +154,6 @@ if ($list_res) {
                                     <span class="ms-1">&bull; ONU: <?= htmlspecialchars($r['onu_sn']) ?></span>
                                 <?php endif; ?>
                             </div>
-                            <?php if (!empty($r['onu_returned'])): ?>
-                            <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 mt-1 me-1" style="font-size: 9.5px;">
-                                <i class="bi bi-arrow-return-left me-1"></i>ONU Returned (<?= htmlspecialchars($r['onu_return_reason'] ?: 'Store') ?>)
-                            </span>
-                            <?php elseif (!empty($r['onu_sn'])): ?>
-                            <span class="badge bg-light text-slate-600 border border-slate-200 mt-1 me-1" style="font-size: 9.5px;">Own ONU</span>
-                            <?php endif; ?>
-                            <?php if (!empty($r['fiber_returned'])): ?>
-                            <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25 mt-1" style="font-size: 9.5px;">
-                                <i class="bi bi-bezier2 me-1"></i>Fiber Returned
-                            </span>
-                            <?php endif; ?>
                             <?php if (!empty($r['disconnect_note'])): ?>
                             <div class="text-danger mt-1" style="font-size: 10.5px;"><i class="bi bi-chat-left-text me-1"></i><?= htmlspecialchars($r['disconnect_note']) ?></div>
                             <?php endif; ?>
@@ -170,6 +182,48 @@ if ($list_res) {
                             <?php endif; ?>
                             <div class="text-slate-500 mt-0.5" style="font-size: 11px;"><span class="fw-semibold">Moved:</span> <?= !empty($r['disconnected_at']) ? date('d M Y, h:i A', strtotime($r['disconnected_at'])) : '-' ?></div>
                             <div class="text-slate-400 mt-0.5" style="font-size: 10px;">By: <?= htmlspecialchars($r['disconnected_by'] ?? 'Owner') ?></div>
+                        </td>
+                        <td>
+                            <div class="d-flex flex-column gap-1">
+                                <!-- ONU Return Status -->
+                                <div class="d-flex flex-wrap align-items-center gap-1">
+                                    <?php if ($onuReturned): ?>
+                                        <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25" style="font-size: 10px;" title="<?= htmlspecialchars(($r['onu_return_reason'] ?: 'Store') . ($onuReturnedAt ? ' • ' . $onuReturnedAt : '')) ?>">
+                                            <i class="bi bi-check-circle-fill me-1"></i>ONU Returned<?= !empty($r['onu_return_reason']) ? ' (' . htmlspecialchars($r['onu_return_reason']) . ')' : '' ?>
+                                        </span>
+                                    <?php elseif ($isStoreOnu): ?>
+                                        <span class="badge bg-warning bg-opacity-15 text-warning-emphasis border border-warning border-opacity-50" style="font-size: 10px;">
+                                            <i class="bi bi-hourglass-split me-1"></i>ONU: Pending
+                                        </span>
+                                        <button type="button" class="btn btn-sm btn-outline-warning fw-semibold return-disc-onu-btn" data-id="<?= intval($r['id']) ?>" data-name="<?= htmlspecialchars($r['name'], ENT_QUOTES) ?>" data-sn="<?= htmlspecialchars($r['onu_sn'] ?? '', ENT_QUOTES) ?>" style="font-size: 10px; padding: 1px 7px; border-radius: 999px;" title="Process Store ONU Return">
+                                            <i class="bi bi-arrow-return-left me-1"></i>Return ONU
+                                        </button>
+                                    <?php elseif (!empty($r['onu_sn'])): ?>
+                                        <span class="badge bg-light text-slate-600 border border-slate-200" style="font-size: 10px;">
+                                            <i class="bi bi-hdd-network me-1"></i>ONU: Own
+                                        </span>
+                                    <?php else: ?>
+                                        <span class="badge bg-light text-slate-500 border border-slate-200" style="font-size: 10px;">
+                                            ONU: None
+                                        </span>
+                                    <?php endif; ?>
+                                </div>
+                                <!-- Fiber Return Status -->
+                                <div class="d-flex flex-wrap align-items-center gap-1">
+                                    <?php if ($fiberReturned): ?>
+                                        <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25" style="font-size: 10px;" title="<?= htmlspecialchars($fiberReturnedAt ? ('Returned ' . $fiberReturnedAt) : 'Returned') ?>">
+                                            <i class="bi bi-check-circle-fill me-1"></i>Fiber Returned
+                                        </span>
+                                    <?php else: ?>
+                                        <span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-25" style="font-size: 10px;">
+                                            <i class="bi bi-hourglass-split me-1"></i>Fiber: Pending
+                                        </span>
+                                        <button type="button" class="btn btn-sm btn-outline-primary fw-semibold return-disc-fiber-btn" data-id="<?= intval($r['id']) ?>" data-name="<?= htmlspecialchars($r['name'], ENT_QUOTES) ?>" style="font-size: 10px; padding: 1px 7px; border-radius: 999px;" title="Mark Drop Fiber Returned">
+                                            <i class="bi bi-bezier2 me-1"></i>Return Fiber
+                                        </button>
+                                    <?php endif; ?>
+                                </div>
+                            </div>
                         </td>
                         <td>
                             <div class="<?= $balCls ?>" style="font-size: 12px;">Bal: <?= ($netBal >= 0 ? '+' : '') ?>৳<?= number_format($netBal, 2) ?></div>
@@ -322,6 +376,148 @@ document.addEventListener('DOMContentLoaded', function() {
         discTable.search(this.value).draw();
     });
 
+    $.fn.dataTable.ext.search.push(function(settings, data, dataIndex) {
+        if (!settings.nTable || settings.nTable.id !== 'disconnectedTable') return true;
+        var mode = $('#filterReturnStatus').val();
+        if (!mode) return true;
+        var rowNode = discTable.row(dataIndex).node();
+        if (!rowNode) return true;
+        var $tr = $(rowNode);
+        if (mode === 'onu_pending') return String($tr.attr('data-onu-pending')) === '1';
+        if (mode === 'fiber_pending') return String($tr.attr('data-fiber-pending')) === '1';
+        if (mode === 'all_returned') return String($tr.attr('data-onu-returned')) === '1' && String($tr.attr('data-fiber-returned')) === '1';
+        return true;
+    });
+
+    $('#filterReturnStatus').on('change', function() {
+        discTable.draw();
+    });
+
+    $(document).on('click', '.return-disc-onu-btn', function() {
+        var discId = $(this).data('id');
+        var name = $(this).data('name') || '';
+        var onuSn = $(this).data('sn') || '';
+
+        Swal.fire({
+            title: '<span style="font-size:15px;">Return Store ONU</span>',
+            html:
+                '<div class="text-start" style="font-size:12.5px;">' +
+                    '<div class="p-2 mb-2 rounded-3 border bg-light">' +
+                        '<div class="fw-semibold text-slate-800">' + $('<div>').text(name).html() + '</div>' +
+                        '<div class="text-slate-500" style="font-size:11px;">Store ONU SN: <code>' + $('<div>').text(onuSn).html() + '</code></div>' +
+                    '</div>' +
+                    '<label class="form-label fw-semibold text-slate-700 mb-1" style="font-size:11.5px;">Return Reason <span class="text-danger">*</span></label>' +
+                    '<select id="swalPostOnuReason" class="form-select form-select-sm shadow-none mb-2">' +
+                        '<option value="Disconnected Customer" selected>Disconnected Customer (Add to In Stock)</option>' +
+                        '<option value="Replace">Replace (Manager Stock Approval)</option>' +
+                        '<option value="Warranty">Warranty</option>' +
+                        '<option value="Damage">Damage</option>' +
+                    '</select>' +
+                    '<input type="text" id="swalPostOnuReplaceId" class="form-control form-control-sm shadow-none d-none" placeholder="Replacement Item ID/Barcode (optional)...">' +
+                '</div>',
+            showCancelButton: true,
+            confirmButtonText: '<i class="bi bi-arrow-return-left me-1"></i>Confirm ONU Return',
+            confirmButtonColor: '#d97706',
+            cancelButtonText: 'Cancel',
+            reverseButtons: true,
+            didOpen: function(popupEl) {
+                $(popupEl).on('change', '#swalPostOnuReason', function() {
+                    if ($(this).val() === 'Replace') {
+                        $(popupEl).find('#swalPostOnuReplaceId').removeClass('d-none');
+                    } else {
+                        $(popupEl).find('#swalPostOnuReplaceId').addClass('d-none').val('');
+                    }
+                });
+            },
+            preConfirm: function() {
+                var reason = $('#swalPostOnuReason').val() || '';
+                if (!reason) {
+                    Swal.showValidationMessage('Please select an ONU return reason.');
+                    return false;
+                }
+                return {
+                    reason: reason,
+                    replaceId: $('#swalPostOnuReplaceId').val() || ''
+                };
+            }
+        }).then(function(res) {
+            if (!res.isConfirmed || !res.value) return;
+            $.ajax({
+                url: ajaxBase + 'ajax/disconnected_return.php',
+                type: 'POST',
+                data: {
+                    id: discId,
+                    return_type: 'onu',
+                    onu_return_reason: res.value.reason,
+                    onu_replace_new_id: res.value.replaceId
+                },
+                dataType: 'json',
+                success: function(r) {
+                    if (r && r.status === 'success') {
+                        showToast('success', r.message);
+                        setTimeout(function() { location.reload(); }, 600);
+                    } else {
+                        Swal.fire('Error', (r && r.message) || 'ONU return failed.', 'error');
+                    }
+                },
+                error: function(xhr) {
+                    var msg = (xhr.responseJSON && xhr.responseJSON.message) || 'Network error while returning ONU.';
+                    Swal.fire('Error', msg, 'error');
+                }
+            });
+        });
+    });
+
+    $(document).on('click', '.return-disc-fiber-btn', function() {
+        var discId = $(this).data('id');
+        var name = $(this).data('name') || '';
+
+        Swal.fire({
+            title: '<span style="font-size:15px;">Return Drop Fiber</span>',
+            html:
+                '<div class="text-start" style="font-size:12.5px;">' +
+                    '<div class="p-2 mb-2 rounded-3 border bg-light">' +
+                        '<div class="fw-semibold text-slate-800">' + $('<div>').text(name).html() + '</div>' +
+                        '<div class="text-slate-500" style="font-size:11px;">Confirm that drop fiber cable was collected from customer premises.</div>' +
+                    '</div>' +
+                    '<label class="form-label fw-semibold text-slate-700 mb-1" style="font-size:11.5px;">Note <span class="text-slate-400 fw-normal">(Optional)</span></label>' +
+                    '<input type="text" id="swalPostFiberNote" class="form-control form-control-sm shadow-none" placeholder="e.g. 120m drop cable collected...">' +
+                '</div>',
+            showCancelButton: true,
+            confirmButtonText: '<i class="bi bi-check2-circle me-1"></i>Confirm Fiber Return',
+            confirmButtonColor: '#2563eb',
+            cancelButtonText: 'Cancel',
+            reverseButtons: true,
+            preConfirm: function() {
+                return { note: $('#swalPostFiberNote').val() || '' };
+            }
+        }).then(function(res) {
+            if (!res.isConfirmed || !res.value) return;
+            $.ajax({
+                url: ajaxBase + 'ajax/disconnected_return.php',
+                type: 'POST',
+                data: {
+                    id: discId,
+                    return_type: 'fiber',
+                    note: res.value.note
+                },
+                dataType: 'json',
+                success: function(r) {
+                    if (r && r.status === 'success') {
+                        showToast('success', r.message);
+                        setTimeout(function() { location.reload(); }, 600);
+                    } else {
+                        Swal.fire('Error', (r && r.message) || 'Fiber return failed.', 'error');
+                    }
+                },
+                error: function(xhr) {
+                    var msg = (xhr.responseJSON && xhr.responseJSON.message) || 'Network error while marking Fiber return.';
+                    Swal.fire('Error', msg, 'error');
+                }
+            });
+        });
+    });
+
     $(document).on('click', '.restore-disconnected-btn', function() {
         var id = $(this).data('id');
         var name = $(this).data('name') || '';
@@ -367,30 +563,35 @@ document.addEventListener('DOMContentLoaded', function() {
         $('#dhMoveDate').text(h.move_date || 'N/A');
         var movedBy = h.moved_by || 'Owner';
         $('#dhMovedBy').text(movedBy);
-        $('#dhOnuBy').text(movedBy);
-        $('#dhFiberBy').text(movedBy);
+        $('#dhOnuBy').text(Number(h.onu_returned) === 1 ? (h.onu_returned_by || movedBy) : 'Pending');
+        $('#dhFiberBy').text(Number(h.fiber_returned) === 1 ? (h.fiber_returned_by || movedBy) : 'Pending');
 
         var onuBadge = '';
         var onuMeta = '';
         if (Number(h.onu_returned) === 1) {
             onuBadge = '<span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25" style="font-size: 10.5px;"><i class="bi bi-check-circle-fill me-1"></i>Returned</span>';
-            onuMeta = 'Reason: ' + (h.onu_return_reason ? $('<div>').text(h.onu_return_reason).html() : 'Store') + (h.onu_sn ? (' &bull; SN: ' + $('<div>').text(h.onu_sn).html()) : '');
+            onuMeta = 'Reason: ' + (h.onu_return_reason ? $('<div>').text(h.onu_return_reason).html() : 'Store') + (h.onu_sn ? (' &bull; SN: ' + $('<div>').text(h.onu_sn).html()) : '') + (h.onu_returned_at ? ('<br><span class="text-slate-400">' + $('<div>').text(h.onu_returned_at).html() + '</span>') : '');
+        } else if (Number(h.is_store_onu) === 1) {
+            onuBadge = '<span class="badge bg-warning bg-opacity-15 text-warning-emphasis border border-warning border-opacity-50" style="font-size: 10.5px;"><i class="bi bi-hourglass-split me-1"></i>Pending Return</span>';
+            onuMeta = 'Store ONU awaiting return &bull; SN: ' + $('<div>').text(h.onu_sn).html();
         } else if (h.onu_sn) {
-            onuBadge = '<span class="badge bg-warning bg-opacity-10 text-warning-emphasis border border-warning border-opacity-25" style="font-size: 10.5px;"><i class="bi bi-x-circle me-1"></i>Not Returned</span>';
+            onuBadge = '<span class="badge bg-light text-slate-600 border border-slate-200" style="font-size: 10.5px;"><i class="bi bi-hdd-network me-1"></i>Customer Own</span>';
             onuMeta = 'Customer Own / Retained &bull; SN: ' + $('<div>').text(h.onu_sn).html();
+            $('#dhOnuBy').text('N/A');
         } else {
             onuBadge = '<span class="badge bg-light text-slate-600 border border-slate-200" style="font-size: 10.5px;">Not Applicable</span>';
             onuMeta = 'No store ONU assigned';
+            $('#dhOnuBy').text('N/A');
         }
         $('#dhOnuBadgeWrap').html(onuBadge);
         $('#dhOnuMeta').html(onuMeta);
 
         if (Number(h.fiber_returned) === 1) {
             $('#dhFiberBadgeWrap').html('<span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25" style="font-size: 10.5px;"><i class="bi bi-check-circle-fill me-1"></i>Returned</span>');
-            $('#dhFiberMeta').text('Drop fiber collected & logged');
+            $('#dhFiberMeta').html('Drop fiber collected & logged' + (h.fiber_returned_at ? ('<br><span class="text-slate-400">' + $('<div>').text(h.fiber_returned_at).html() + '</span>') : ''));
         } else {
-            $('#dhFiberBadgeWrap').html('<span class="badge bg-light text-slate-600 border border-slate-200" style="font-size: 10.5px;"><i class="bi bi-dash-circle me-1"></i>Not Returned</span>');
-            $('#dhFiberMeta').text('Fiber not marked as returned');
+            $('#dhFiberBadgeWrap').html('<span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-25" style="font-size: 10.5px;"><i class="bi bi-hourglass-split me-1"></i>Pending Return</span>');
+            $('#dhFiberMeta').text('Drop fiber not yet returned');
         }
 
         if (h.disconnect_note) {
