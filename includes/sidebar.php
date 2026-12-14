@@ -108,6 +108,12 @@ $company_initials = strtoupper(substr($company_name, 0, 2));
                         </a>
                     </li>
                     <?php endif; ?>
+                    <li class="sidebar-menu-title">Communications</li>
+                    <li class="nav-item mb-1">
+                        <a href="<?php echo $base_path; ?>transmission/sms_portal.php" class="nav-link <?php echo (isset($active_menu) && $active_menu == 'sms_portal') ? 'active' : ''; ?>">
+                            <i class="bi bi-chat-dots"></i> <span>SMS Portal</span>
+                        </a>
+                    </li>
                     
                     <?php else: ?>
                     <li class="sidebar-menu-title">Main</li>
@@ -261,12 +267,16 @@ $company_initials = strtoupper(substr($company_name, 0, 2));
                         </a>
                     </li>
                     <?php endif; ?>
-
-                    <?php if ($is_manager): ?>
                     <li class="sidebar-menu-title">Communications</li>
                     <li class="nav-item mb-1">
-                        <a href="<?php echo $base_path; ?>manager/sms_portal.php" class="nav-link <?php echo (isset($active_menu) && $active_menu == 'sms_portal') ? 'active' : ''; ?>">
+                        <a href="<?php echo $base_path; ?>sms_portal.php" class="nav-link <?php echo (isset($active_menu) && $active_menu == 'sms_portal') ? 'active' : ''; ?>">
                             <i class="bi bi-chat-dots"></i> <span>SMS Portal</span>
+                        </a>
+                    </li>
+                    <?php if (function_exists('can_manage_sms_gateway') && can_manage_sms_gateway()): ?>
+                    <li class="nav-item mb-1">
+                        <a href="<?php echo $base_path; ?>sms_panel.php" class="nav-link <?php echo (isset($active_menu) && $active_menu == 'sms_panel') ? 'active' : ''; ?>">
+                            <i class="bi bi-sliders"></i> <span>SMS Panel</span>
                         </a>
                     </li>
                     <?php endif; ?>

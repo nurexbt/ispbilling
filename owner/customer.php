@@ -31,7 +31,8 @@ $stats_query = "SELECT
                     SUM(CASE WHEN LOWER(COALESCE(status, 'Active')) = 'inactive' THEN 1 ELSE 0 END) as inactive_customers,
                     SUM(CASE WHEN LOWER(COALESCE(status, 'Active')) = 'inactive' AND (inactive_date = CURDATE() OR inactive_effective_date = CURDATE()) THEN 1 ELSE 0 END) as today_inactive_customers,
                     SUM(CASE WHEN is_special = 1 THEN 1 ELSE 0 END) as special_customers,
-                    SUM(CASE WHEN (COALESCE(package_price, 0) - COALESCE(discount, 0)) <= 0 THEN 1 ELSE 0 END) as free_customers
+                    SUM(CASE WHEN (COALESCE(package_price, 0) - COALESCE(discount, 0)) <= 0 THEN 1 ELSE 0 END) as free_customers,
+                    SUM(CASE WHEN pppoe_status = 'disable' AND (COALESCE(advance_payment, 0) - COALESCE(previous_due, 0)) < 0 AND billing_date IS NOT NULL AND billing_date < CURDATE() AND (promise_date IS NULL OR promise_date < CURDATE()) AND COALESCE(is_special_user, 0) = 0 THEN 1 ELSE 0 END) as expired_customers
                 FROM customer_tbl";
 $stats_result = $conn->query($stats_query);
 $stats = $stats_result ? $stats_result->fetch_assoc() : [];
@@ -43,6 +44,7 @@ $inactive_clients = intval($stats['inactive_customers'] ?? 0);
 $today_inactive_clients = intval($stats['today_inactive_customers'] ?? 0);
 $special_clients = intval($stats['special_customers'] ?? 0);
 $free_clients = intval($stats['free_customers'] ?? 0);
+$expired_clients = intval($stats['expired_customers'] ?? 0);
 ?>
 
 <div class="container-fluid pt-2">
@@ -151,6 +153,19 @@ $free_clients = intval($stats['free_customers'] ?? 0);
                 <div class="overflow-hidden">
                     <div class="text-slate-500 mb-1 text-truncate" style="font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.3px;">Free Client</div>
                     <div class="fw-bold text-truncate" style="font-size: 18px; color: #0f766e; line-height: 1;"><?= number_format($free_clients) ?></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Expired (Disabled for Unpaid Expired Billing) -->
+        <div class="col-6 col-md-3 col-xl">
+            <div class="dashboard-card p-2 p-xl-2 d-flex align-items-center border-0 shadow-sm customer-stat-card h-100" data-filter="expired-disabled" title="Click to filter customers disabled for unpaid billing after expiry date" style="border-left: 4px solid #ea580c !important; border-radius: 12px; background: linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%); cursor: pointer;">
+                <div class="bg-white rounded-circle d-flex justify-content-center align-items-center shadow-sm me-2 flex-shrink-0" style="width: 34px; height: 34px;">
+                    <i class="bi bi-hourglass-bottom" style="color: #ea580c; font-size: 14px;"></i>
+                </div>
+                <div class="overflow-hidden">
+                    <div class="text-slate-500 mb-1 text-truncate" style="font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.3px;">Expired</div>
+                    <div class="fw-bold text-truncate" style="font-size: 18px; color: #c2410c; line-height: 1;"><?= number_format($expired_clients) ?></div>
                 </div>
             </div>
         </div>
@@ -1369,6 +1384,29 @@ $free_clients = intval($stats['free_customers'] ?? 0);
             </div>
         </div>
 
+        <div class="row g-2 mb-3">
+            <!-- Expired (Disabled for Unpaid Billing After Expiry Date) -->
+            <div class="col-12">
+                <div class="filter-card">
+                    <div class="d-flex align-items-center justify-content-between mb-2">
+                        <div class="d-flex align-items-center gap-2">
+                            <div class="filter-icon-box" style="background: #ffedd5; color: #ea580c;"><i class="bi bi-hourglass-bottom"></i></div>
+                            <div>
+                                <h6 class="m-0 text-slate-700" style="font-size: 11px; font-weight: 700;">Expired (Disabled Unpaid)</h6>
+                                <small class="text-slate-400" style="font-size: 10px;">Disabled for unpaid billing after expiry date</small>
+                            </div>
+                        </div>
+                        <div class="simple-switch-container" style="width: 110px;">
+                            <input type="checkbox" id="expiredNeuSwitch" class="simple-switch-checkbox filter-switch-checkbox" data-filtered="false">
+                            <span class="simple-switch-text text-left" style="letter-spacing: 0px;">No</span>
+                            <label for="expiredNeuSwitch" class="simple-switch-label"><div class="simple-switch-knob"></div></label>
+                            <span class="simple-switch-text text-right" style="letter-spacing: 0px;">Yes</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         <!-- Expired Date Search -->
         <div class="row g-2 mb-4">
             <div class="col-12">
@@ -1460,6 +1498,7 @@ $(document).ready(function() {
                 d.filter_status     = ($('#statusNeuSwitch').attr('data-filtered') === 'true') ? ($('#statusNeuSwitch').is(':checked') ? 'Inactive' : 'Active') : '';
                 d.filter_free_conn  = ($('#freeConnNeuSwitch').attr('data-filtered') === 'true') ? ($('#freeConnNeuSwitch').is(':checked') ? 'Yes' : 'No') : '';
                 d.filter_overdue    = ($('#overdueNeuSwitch').attr('data-filtered') === 'true') ? ($('#overdueNeuSwitch').is(':checked') ? 'Yes' : 'No') : '';
+                d.filter_expired    = ($('#expiredNeuSwitch').attr('data-filtered') === 'true') ? ($('#expiredNeuSwitch').is(':checked') ? 'Yes' : 'No') : '';
                 d.filter_expire_day = $('#filterExpireDay').val() || '';
                 d.filter_date_from = $('#filterDateFrom').val() || '';
                 d.filter_date_to   = $('#filterDateTo').val() || '';

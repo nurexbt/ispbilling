@@ -85,6 +85,27 @@ function is_owner_portal_user() {
     return false;
 }
 
+function can_manage_sms_gateway() {
+    if (is_owner_portal_user()) {
+        return true;
+    }
+    if (!isset($_SESSION['permissions'])) {
+        return false;
+    }
+    $perms = $_SESSION['permissions'];
+    if (is_string($perms)) {
+        $perms = json_decode($perms, true);
+    }
+    if (!is_array($perms)) {
+        return false;
+    }
+    return !empty($perms['owner_full_access'])
+        || !empty($perms['company_view'])
+        || !empty($perms['company_edit'])
+        || !empty($perms['role_manager_full_access'])
+        || !empty($perms['sms_panel_manage']);
+}
+
 // Function to check if user has a specific permission
 function has_permission($permission_key) {
     if (isset($_SESSION['role_name']) && (strtolower($_SESSION['role_name']) === 'sysadmin' || strtolower($_SESSION['role_name']) === 'owner')) {
@@ -249,7 +270,7 @@ if ($current_script == 'index.php') {
 }
 
 // Auto-check and ensure all required schema columns exist across tables (zero downtime on server deploy)
-if (isset($conn) && $conn instanceof mysqli && empty($_SESSION['__schema_verified_v11'])) {
+if (isset($conn) && $conn instanceof mysqli && empty($_SESSION['__schema_verified_v12'])) {
     try {
         // connection_request_tbl
         $chk_cr = $conn->query("SHOW COLUMNS FROM connection_request_tbl LIKE 'customer_id'");
@@ -463,8 +484,37 @@ if (isset($conn) && $conn instanceof mysqli && empty($_SESSION['__schema_verifie
             @$conn->query("ALTER TABLE portal_user_tbl ADD INDEX `idx_pu_app_token` (`app_notif_token`)");
         }
 
+        // sms_settings_tbl & sms_history_tbl
+        @$conn->query("CREATE TABLE IF NOT EXISTS sms_settings_tbl (
+            id INT(11) AUTO_INCREMENT PRIMARY KEY,
+            gateway_url VARCHAR(255) DEFAULT '',
+            api_key VARCHAR(255) DEFAULT '',
+            sender_id VARCHAR(100) DEFAULT '',
+            is_active TINYINT(1) DEFAULT 1,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        $chk_sms_cnt = $conn->query("SELECT COUNT(*) AS cnt FROM sms_settings_tbl");
+        if ($chk_sms_cnt && ($cntRow = $chk_sms_cnt->fetch_assoc()) && intval($cntRow['cnt']) === 0) {
+            @$conn->query("INSERT INTO sms_settings_tbl (gateway_url, api_key, sender_id, is_active) VALUES ('', '', '', 1)");
+        }
+        @$conn->query("CREATE TABLE IF NOT EXISTS sms_history_tbl (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            recipient_number VARCHAR(50) NOT NULL,
+            message TEXT NOT NULL,
+            status VARCHAR(50) NOT NULL,
+            api_response TEXT,
+            sent_by INT,
+            bulk_numbers TEXT DEFAULT NULL,
+            sent_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        $chk_sms_bn = $conn->query("SHOW COLUMNS FROM sms_history_tbl LIKE 'bulk_numbers'");
+        if ($chk_sms_bn && $chk_sms_bn->num_rows === 0) {
+            @$conn->query("ALTER TABLE sms_history_tbl ADD COLUMN bulk_numbers TEXT DEFAULT NULL AFTER sent_by");
+        }
+
         if (session_status() === PHP_SESSION_ACTIVE) {
-            $_SESSION['__schema_verified_v11'] = true;
+            $_SESSION['__schema_verified_v12'] = true;
         }
     } catch (Throwable $e) {
         // Suppress to ensure requests continue smoothly

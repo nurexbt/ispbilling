@@ -126,6 +126,11 @@ $company_initials = strtoupper(substr($company_name, 0, 2));
                             <i class="bi bi-chat-dots"></i> <span>SMS Portal</span>
                         </a>
                     </li>
+                    <li class="nav-item mb-1">
+                        <a href="sms_panel.php" class="nav-link <?php echo (isset($active_menu) && $active_menu == 'sms_panel') ? 'active' : ''; ?>">
+                            <i class="bi bi-sliders"></i> <span>SMS Panel</span>
+                        </a>
+                    </li>
 
                     <li class="sidebar-menu-title">System & Settings</li>
                     <li class="nav-item mb-1">

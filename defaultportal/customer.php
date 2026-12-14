@@ -24,19 +24,20 @@ $host_res = $conn->query("SELECT id, device_name, ip_address FROM host_tbl WHERE
 if ($host_res) { while($r = $host_res->fetch_assoc()){ $hosts_list[] = $r; } }
 
 // Bottom Summary Card Counts (Inactive, Today Inactive, Special & Free)
-$b_stats_res = $conn->query("SELECT SUM(CASE WHEN LOWER(COALESCE(status, 'Active')) = 'inactive' THEN 1 ELSE 0 END) as inactive_customers, SUM(CASE WHEN LOWER(COALESCE(status, 'Active')) = 'inactive' AND (inactive_date = CURDATE() OR inactive_effective_date = CURDATE()) THEN 1 ELSE 0 END) as today_inactive_customers, SUM(CASE WHEN is_special = 1 THEN 1 ELSE 0 END) as special_customers, SUM(CASE WHEN (COALESCE(package_price, 0) - COALESCE(discount, 0)) <= 0 THEN 1 ELSE 0 END) as free_customers FROM customer_tbl");
+$b_stats_res = $conn->query("SELECT SUM(CASE WHEN LOWER(COALESCE(status, 'Active')) = 'inactive' THEN 1 ELSE 0 END) as inactive_customers, SUM(CASE WHEN LOWER(COALESCE(status, 'Active')) = 'inactive' AND (inactive_date = CURDATE() OR inactive_effective_date = CURDATE()) THEN 1 ELSE 0 END) as today_inactive_customers, SUM(CASE WHEN is_special = 1 THEN 1 ELSE 0 END) as special_customers, SUM(CASE WHEN (COALESCE(package_price, 0) - COALESCE(discount, 0)) <= 0 THEN 1 ELSE 0 END) as free_customers, SUM(CASE WHEN pppoe_status = 'disable' AND (COALESCE(advance_payment, 0) - COALESCE(previous_due, 0)) < 0 AND billing_date IS NOT NULL AND billing_date < CURDATE() AND (promise_date IS NULL OR promise_date < CURDATE()) AND COALESCE(is_special_user, 0) = 0 THEN 1 ELSE 0 END) as expired_customers FROM customer_tbl");
 $b_stats = $b_stats_res ? $b_stats_res->fetch_assoc() : [];
 $inactive_clients = intval($b_stats['inactive_customers'] ?? 0);
 $today_inactive_clients = intval($b_stats['today_inactive_customers'] ?? 0);
 $special_clients = intval($b_stats['special_customers'] ?? 0);
 $free_clients = intval($b_stats['free_customers'] ?? 0);
+$expired_clients = intval($b_stats['expired_customers'] ?? 0);
 ?>
 
 <div class="container-fluid pt-2">
     <!-- Top Summary Cards: Inactive & Special Customers -->
     <div class="row g-3 mb-2">
-        <div class="col-6 col-md-3">
-            <div class="dashboard-card p-3 d-flex align-items-center border-0 shadow-sm customer-stat-card" data-filter="status-inactive" title="Click to filter Inactive customers" style="border-left: 4px solid #64748b !important; border-radius: 12px; background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%); cursor: pointer;">
+        <div class="col-6 col-md-4 col-xl">
+            <div class="dashboard-card p-3 d-flex align-items-center border-0 shadow-sm customer-stat-card h-100" data-filter="status-inactive" title="Click to filter Inactive customers" style="border-left: 4px solid #64748b !important; border-radius: 12px; background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%); cursor: pointer;">
                 <div class="bg-white rounded-circle d-flex justify-content-center align-items-center shadow-sm me-3 flex-shrink-0" style="width: 44px; height: 44px;">
                     <i class="bi bi-person-slash fs-5" style="color: #475569;"></i>
                 </div>
@@ -46,8 +47,8 @@ $free_clients = intval($b_stats['free_customers'] ?? 0);
                 </div>
             </div>
         </div>
-        <div class="col-6 col-md-3">
-            <div class="dashboard-card p-3 d-flex align-items-center border-0 shadow-sm customer-stat-card" data-filter="special-user" title="Click to filter Special customers" style="border-left: 4px solid #9333ea !important; border-radius: 12px; background: linear-gradient(135deg, #faf5ff 0%, #f3e8ff 100%); cursor: pointer;">
+        <div class="col-6 col-md-4 col-xl">
+            <div class="dashboard-card p-3 d-flex align-items-center border-0 shadow-sm customer-stat-card h-100" data-filter="special-user" title="Click to filter Special customers" style="border-left: 4px solid #9333ea !important; border-radius: 12px; background: linear-gradient(135deg, #faf5ff 0%, #f3e8ff 100%); cursor: pointer;">
                 <div class="bg-white rounded-circle d-flex justify-content-center align-items-center shadow-sm me-3 flex-shrink-0" style="width: 44px; height: 44px;">
                     <i class="bi bi-star-fill fs-5" style="color: #9333ea;"></i>
                 </div>
@@ -57,8 +58,8 @@ $free_clients = intval($b_stats['free_customers'] ?? 0);
                 </div>
             </div>
         </div>
-        <div class="col-6 col-md-3">
-            <div class="dashboard-card p-3 d-flex align-items-center border-0 shadow-sm customer-stat-card" data-filter="free-connection" title="Click to filter Free (৳0 Bill) customers" style="border-left: 4px solid #0d9488 !important; border-radius: 12px; background: linear-gradient(135deg, #f0fdfa 0%, #ccfbf1 100%); cursor: pointer;">
+        <div class="col-6 col-md-4 col-xl">
+            <div class="dashboard-card p-3 d-flex align-items-center border-0 shadow-sm customer-stat-card h-100" data-filter="free-connection" title="Click to filter Free (৳0 Bill) customers" style="border-left: 4px solid #0d9488 !important; border-radius: 12px; background: linear-gradient(135deg, #f0fdfa 0%, #ccfbf1 100%); cursor: pointer;">
                 <div class="bg-white rounded-circle d-flex justify-content-center align-items-center shadow-sm me-3 flex-shrink-0" style="width: 44px; height: 44px;">
                     <i class="bi bi-gift-fill fs-5" style="color: #0d9488;"></i>
                 </div>
@@ -68,14 +69,25 @@ $free_clients = intval($b_stats['free_customers'] ?? 0);
                 </div>
             </div>
         </div>
-        <div class="col-6 col-md-3">
-            <div class="dashboard-card p-3 d-flex align-items-center border-0 shadow-sm customer-stat-card" data-filter="today-inactive" title="Click to filter customers scheduled inactive today" style="border-left: 4px solid #e11d48 !important; border-radius: 12px; background: linear-gradient(135deg, #fff1f2 0%, #ffe4e6 100%); cursor: pointer;">
+        <div class="col-6 col-md-6 col-xl">
+            <div class="dashboard-card p-3 d-flex align-items-center border-0 shadow-sm customer-stat-card h-100" data-filter="today-inactive" title="Click to filter customers scheduled inactive today" style="border-left: 4px solid #e11d48 !important; border-radius: 12px; background: linear-gradient(135deg, #fff1f2 0%, #ffe4e6 100%); cursor: pointer;">
                 <div class="bg-white rounded-circle d-flex justify-content-center align-items-center shadow-sm me-3 flex-shrink-0" style="width: 44px; height: 44px;">
                     <i class="bi bi-calendar-x-fill fs-5" style="color: #e11d48;"></i>
                 </div>
                 <div class="overflow-hidden">
                     <div class="text-slate-500 mb-1 text-truncate" style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">Today Inactive</div>
                     <div class="fw-bold text-truncate" style="font-size: 22px; color: #be123c; line-height: 1;"><?= number_format($today_inactive_clients) ?></div>
+                </div>
+            </div>
+        </div>
+        <div class="col-12 col-md-6 col-xl">
+            <div class="dashboard-card p-3 d-flex align-items-center border-0 shadow-sm customer-stat-card h-100" data-filter="expired-disabled" title="Click to filter customers disabled for unpaid billing after expiry date" style="border-left: 4px solid #ea580c !important; border-radius: 12px; background: linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%); cursor: pointer;">
+                <div class="bg-white rounded-circle d-flex justify-content-center align-items-center shadow-sm me-3 flex-shrink-0" style="width: 44px; height: 44px;">
+                    <i class="bi bi-hourglass-bottom fs-5" style="color: #ea580c;"></i>
+                </div>
+                <div class="overflow-hidden">
+                    <div class="text-slate-500 mb-1 text-truncate" style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">Expired (Disabled)</div>
+                    <div class="fw-bold text-truncate" style="font-size: 22px; color: #c2410c; line-height: 1;"><?= number_format($expired_clients) ?></div>
                 </div>
             </div>
         </div>
@@ -842,6 +854,27 @@ $free_clients = intval($b_stats['free_customers'] ?? 0);
                 </div>
             </div>
         </div>
+        <div class="row g-2 mb-3">
+            <div class="col-12">
+                <div class="filter-card">
+                    <div class="d-flex align-items-center justify-content-between mb-2">
+                        <div class="d-flex align-items-center gap-2">
+                            <div class="filter-icon-box" style="background: #ffedd5; color: #ea580c;"><i class="bi bi-hourglass-bottom"></i></div>
+                            <div>
+                                <h6 class="m-0 text-slate-700" style="font-size: 11px; font-weight: 700;">Expired (Disabled Unpaid)</h6>
+                                <small class="text-slate-400" style="font-size: 10px;">Disabled for unpaid billing after expiry date</small>
+                            </div>
+                        </div>
+                        <div class="simple-switch-container" style="width: 110px;">
+                            <input type="checkbox" id="expiredNeuSwitch" class="simple-switch-checkbox filter-switch-checkbox" data-filtered="false">
+                            <span class="simple-switch-text text-left" style="letter-spacing: 0px;">No</span>
+                            <label for="expiredNeuSwitch" class="simple-switch-label"><div class="simple-switch-knob"></div></label>
+                            <span class="simple-switch-text text-right" style="letter-spacing: 0px;">Yes</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
         <div class="row g-2 mb-4">
             <div class="col-12">
                 <div class="filter-card">
@@ -927,6 +960,7 @@ $(document).ready(function() {
                 d.filter_status     = ($('#statusNeuSwitch').attr('data-filtered') === 'true') ? ($('#statusNeuSwitch').is(':checked') ? 'Inactive' : 'Active') : '';
                 d.filter_free_conn  = ($('#freeConnNeuSwitch').attr('data-filtered') === 'true') ? ($('#freeConnNeuSwitch').is(':checked') ? 'Yes' : 'No') : '';
                 d.filter_overdue    = ($('#overdueNeuSwitch').attr('data-filtered') === 'true') ? ($('#overdueNeuSwitch').is(':checked') ? 'Yes' : 'No') : '';
+                d.filter_expired    = ($('#expiredNeuSwitch').attr('data-filtered') === 'true') ? ($('#expiredNeuSwitch').is(':checked') ? 'Yes' : 'No') : '';
                 d.filter_expire_day = $('#filterExpireDay').val() || '';
                 d.filter_date_from = $('#filterDateFrom').val() || '';
                 d.filter_date_to   = $('#filterDateTo').val() || '';

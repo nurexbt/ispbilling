@@ -45,10 +45,13 @@ $filterSpecial   = trim($_POST['filter_special']    ?? '');   // 'Yes' | 'No' | 
 $filterStatus    = trim($_POST['filter_status']     ?? '');   // 'Inactive' | 'Active' | ''
 $filterFreeConn  = trim($_POST['filter_free_conn']  ?? '');   // 'Yes' | 'No' | ''
 $filterOverdue   = trim($_POST['filter_overdue']    ?? '');   // 'Yes' | 'No' | ''
+$filterExpired   = trim($_POST['filter_expired']    ?? '');   // 'Yes' | 'No' | ''
 $filterExpireDay = trim($_POST['filter_expire_day'] ?? '');   // '0'..'7' | '0-7' | ''
 $filterDateFrom  = trim($_POST['filter_date_from']  ?? '');
 $filterDateTo    = trim($_POST['filter_date_to']    ?? '');
-$statFilter      = trim($_POST['stat_filter']       ?? '');   // 'status-paid' | 'status-unpaid' | 'pppoe-disabled' | 'status-inactive' | 'special-user' | ''
+$statFilter      = trim($_POST['stat_filter']       ?? '');   // 'status-paid' | 'status-unpaid' | 'pppoe-disabled' | 'status-inactive' | 'expired-disabled' | 'special-user' | ''
+
+$expiredDisabledSql = "(c.pppoe_status = 'disable' AND (COALESCE(c.advance_payment, 0) - COALESCE(c.previous_due, 0)) < 0 AND c.billing_date IS NOT NULL AND c.billing_date < CURDATE() AND (c.promise_date IS NULL OR c.promise_date < CURDATE()) AND COALESCE(c.is_special_user, 0) = 0)";
 $expiryFilter    = trim($_POST['expiry_filter']     ?? '');   // 'today' | 'tomorrow' | 'next7days' | ''
 $actionMode      = trim($_POST['action_mode']       ?? 'dropdown'); // 'dropdown' | 'ledger_only' | 'buttons'
 
@@ -78,6 +81,8 @@ if ($statFilter === 'status-paid') {
     $where[] = 'c.is_special = 1';
 } elseif ($statFilter === 'free-connection') {
     $where[] = '(COALESCE(c.package_price, 0) - COALESCE(c.discount, 0)) <= 0';
+} elseif ($statFilter === 'expired-disabled') {
+    $where[] = $expiredDisabledSql;
 }
 
 if ($expiryFilter === 'today') {
@@ -128,6 +133,12 @@ if ($filterOverdue === 'Yes') {
     $where[] = '(COALESCE(c.previous_due, 0) - COALESCE(c.advance_payment, 0)) > GREATEST(0, COALESCE(c.package_price, 0) - COALESCE(c.discount, 0))';
 } elseif ($filterOverdue === 'No') {
     $where[] = '(COALESCE(c.previous_due, 0) - COALESCE(c.advance_payment, 0)) <= GREATEST(0, COALESCE(c.package_price, 0) - COALESCE(c.discount, 0))';
+}
+
+if ($filterExpired === 'Yes') {
+    $where[] = $expiredDisabledSql;
+} elseif ($filterExpired === 'No') {
+    $where[] = "NOT {$expiredDisabledSql}";
 }
 
 if ($filterExpireDay === '0-7') {
