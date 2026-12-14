@@ -1,0 +1,164 @@
+<?php
+session_start();
+require_once '../includes/db.php';
+require_once '../includes/sms_template_helper.php';
+
+header('Content-Type: application/json');
+
+if (!isset($_SESSION['user_id'])) {
+    echo json_encode(['status' => 'error', 'message' => 'Unauthorized']);
+    exit;
+}
+
+$mode         = trim($_REQUEST['mode'] ?? 'billing_reminder');
+$expireDay    = trim($_REQUEST['expire_day'] ?? '0');
+$unpaidOnly   = ($_REQUEST['unpaid_only'] ?? '1') === '1';
+$statusFilter = trim($_REQUEST['status_filter'] ?? 'active');
+$areaId       = intval($_REQUEST['area_id'] ?? 0);
+
+$companyName = sms_get_company_name($conn);
+
+// Fetch areas for General Notice dropdown
+$areas = [];
+$areaRes = @$conn->query("SELECT id, area_name FROM area_tbl ORDER BY area_name ASC");
+if ($areaRes) {
+    while ($ar = $areaRes->fetch_assoc()) {
+        $areas[] = [
+            'id'        => intval($ar['id']),
+            'area_name' => (string)$ar['area_name']
+        ];
+    }
+}
+
+$basePhoneWhere = "c.phone IS NOT NULL AND TRIM(c.phone) != ''";
+$dayCounts = [
+    '0-7' => 0,
+    '0'   => 0,
+    '1'   => 0,
+    '2'   => 0,
+    '3'   => 0,
+    '4'   => 0,
+    '5'   => 0,
+    '6'   => 0,
+    '7'   => 0
+];
+
+if ($mode === 'billing_reminder') {
+    $reminderWhere = [
+        $basePhoneWhere,
+        "LOWER(COALESCE(c.status, 'Active')) != 'inactive'",
+        "c.billing_date IS NOT NULL"
+    ];
+    if ($unpaidOnly) {
+        $reminderWhere[] = "(COALESCE(c.previous_due, 0) - COALESCE(c.advance_payment, 0)) > 0";
+    }
+    $reminderBaseStr = implode(' AND ', $reminderWhere);
+
+    // Aggregate day counts for Today (0) through Next 7 Days (7)
+    $cntSql = "SELECT DATEDIFF(c.billing_date, CURDATE()) AS d_rem, COUNT(*) AS cnt
+               FROM customer_tbl c
+               WHERE $reminderBaseStr
+                 AND c.billing_date BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 7 DAY)
+               GROUP BY DATEDIFF(c.billing_date, CURDATE())";
+    $cntRes = $conn->query($cntSql);
+    if ($cntRes) {
+        while ($cr = $cntRes->fetch_assoc()) {
+            $d = intval($cr['d_rem']);
+            $c = intval($cr['cnt']);
+            if ($d >= 0 && $d <= 7) {
+                $dayCounts[(string)$d] = $c;
+                $dayCounts['0-7'] += $c;
+            }
+        }
+    }
+
+    // Apply selected day filter
+    $params = [];
+    $types  = '';
+    if ($expireDay === '0-7') {
+        $reminderWhere[] = "c.billing_date BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 7 DAY)";
+    } else {
+        $dayInt = preg_match('/^[0-7]$/', $expireDay) ? intval($expireDay) : 0;
+        $reminderWhere[] = "c.billing_date = DATE_ADD(CURDATE(), INTERVAL ? DAY)";
+        $params[] = $dayInt;
+        $types .= 'i';
+    }
+
+    $whereSql = implode(' AND ', $reminderWhere);
+    $sql = "SELECT c.id, c.username, c.name, c.phone, c.billing_date, c.previous_due, c.advance_payment,
+                   c.status, c.pppoe_status, COALESCE(a.area_name, '') AS area_name,
+                   DATEDIFF(c.billing_date, CURDATE()) AS days_remaining
+            FROM customer_tbl c
+            LEFT JOIN area_tbl a ON c.area_id = a.id
+            WHERE $whereSql
+            ORDER BY c.billing_date ASC, c.username ASC";
+
+    $stmt = $conn->prepare($sql);
+    if ($params) {
+        $stmt->bind_param($types, ...$params);
+    }
+    $stmt->execute();
+    $res = $stmt->get_result();
+} else {
+    // General Notice mode
+    $noticeWhere = [$basePhoneWhere];
+    $params = [];
+    $types  = '';
+
+    if ($statusFilter === 'active') {
+        $noticeWhere[] = "LOWER(COALESCE(c.status, 'Active')) != 'inactive'";
+    } elseif ($statusFilter === 'unpaid') {
+        $noticeWhere[] = "LOWER(COALESCE(c.status, 'Active')) != 'inactive'";
+        $noticeWhere[] = "(COALESCE(c.previous_due, 0) - COALESCE(c.advance_payment, 0)) > 0";
+    } elseif ($statusFilter === 'paid') {
+        $noticeWhere[] = "LOWER(COALESCE(c.status, 'Active')) != 'inactive'";
+        $noticeWhere[] = "(COALESCE(c.previous_due, 0) - COALESCE(c.advance_payment, 0)) <= 0";
+    }
+
+    if ($areaId > 0) {
+        $noticeWhere[] = "c.area_id = ?";
+        $params[] = $areaId;
+        $types .= 'i';
+    }
+
+    $whereSql = implode(' AND ', $noticeWhere);
+    $sql = "SELECT c.id, c.username, c.name, c.phone, c.billing_date, c.previous_due, c.advance_payment,
+                   c.status, c.pppoe_status, COALESCE(a.area_name, '') AS area_name,
+                   DATEDIFF(c.billing_date, CURDATE()) AS days_remaining
+            FROM customer_tbl c
+            LEFT JOIN area_tbl a ON c.area_id = a.id
+            WHERE $whereSql
+            ORDER BY c.username ASC";
+
+    $stmt = $conn->prepare($sql);
+    if ($params) {
+        $stmt->bind_param($types, ...$params);
+    }
+    $stmt->execute();
+    $res = $stmt->get_result();
+}
+
+$customers = [];
+if ($res) {
+    while ($row = $res->fetch_assoc()) {
+        $vars = sms_build_customer_vars($row, $companyName);
+        if ($vars['phone'] === '') {
+            continue;
+        }
+        $customers[] = $vars;
+    }
+}
+if (isset($stmt) && $stmt) {
+    $stmt->close();
+}
+
+echo json_encode([
+    'status'       => 'success',
+    'mode'         => $mode,
+    'company_name' => $companyName,
+    'day_counts'   => $dayCounts,
+    'areas'        => $areas,
+    'total'        => count($customers),
+    'customers'    => $customers
+]);
+?>
