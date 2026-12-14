@@ -27,7 +27,7 @@ $orderColIdx = $hasOrder ? intval($_POST['order'][0]['column']) : 0;
 $orderDir    = $hasOrder ? (strtolower($_POST['order'][0]['dir'] ?? 'desc') === 'asc' ? 'ASC' : 'DESC') : 'DESC';
 $orderableColumns = [
     0 => 'c.id',
-    1 => 'c.name',
+    1 => 'c.username',
     2 => 'c.phone',
     3 => 'a.area_name',
     4 => 'p.given_name',
@@ -223,8 +223,9 @@ while ($row = $result->fetch_assoc()) {
         ? ' <i class="bi bi-star-fill text-warning ms-1" title="Special User" style="font-size:11px;"></i>' : '';
     $onuHtml = !empty($row['onu_sn'])
         ? '<div class="text-slate-500 mt-1" style="font-size:10px;"><span class="fw-semibold">ONU:</span> ' . htmlspecialchars($row['onu_sn']) . '</div>' : '';
-    $col1 = '<div class="text-slate-900" style="font-size:13px;font-weight:500;">' . htmlspecialchars($row['name']) . $specialStar . '</div>'
-          . '<div class="text-slate-500 mt-1" style="font-size:11px;"><span class="fw-semibold">User:</span> ' . htmlspecialchars($row['username']) . ', <span class="fw-semibold">Pass:</span> ' . htmlspecialchars($row['password']) . '</div>'
+    $col1 = '<div class="text-slate-900" style="font-size:12.5px;font-weight:600;"><span class="fw-semibold text-slate-600">Username:</span> ' . htmlspecialchars($row['username']) . $specialStar . '</div>'
+          . '<div class="text-slate-600 mt-1" style="font-size:11px;"><span class="fw-semibold">Password:</span> ' . htmlspecialchars($row['password']) . '</div>'
+          . '<div class="text-slate-700 mt-1" style="font-size:11px;"><span class="fw-semibold">Name:</span> ' . htmlspecialchars($row['name']) . '</div>'
           . $onuHtml;
 
     // Col 2: Contact
