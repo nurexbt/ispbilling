@@ -221,12 +221,11 @@ while ($row = $result->fetch_assoc()) {
     // Col 1: Client Details
     $specialStar = !empty($row['is_special'])
         ? ' <i class="bi bi-star-fill text-warning ms-1" title="Special User" style="font-size:11px;"></i>' : '';
-    $onuHtml = !empty($row['onu_sn'])
-        ? '<div class="text-slate-500 mt-1" style="font-size:10px;"><span class="fw-semibold">ONU:</span> ' . htmlspecialchars($row['onu_sn']) . '</div>' : '';
-    $col1 = '<div class="text-slate-900" style="font-size:12.5px;font-weight:600;"><span class="fw-semibold text-slate-600">Username:</span> ' . htmlspecialchars($row['username']) . $specialStar . '</div>'
-          . '<div class="text-slate-600 mt-1" style="font-size:11px;"><span class="fw-semibold">Password:</span> ' . htmlspecialchars($row['password']) . '</div>'
-          . '<div class="text-slate-700 mt-1" style="font-size:11px;"><span class="fw-semibold">Name:</span> ' . htmlspecialchars($row['name']) . '</div>'
-          . $onuHtml;
+    $onuInline = !empty($row['onu_sn'])
+        ? ' <span class="text-slate-300 mx-1">|</span> <span class="fw-semibold">ONU:</span> ' . htmlspecialchars($row['onu_sn']) : '';
+    $col1 = '<div class="text-slate-900" style="font-size:12.5px;font-weight:600;"><span class="fw-semibold text-slate-600">User:</span> ' . htmlspecialchars($row['username']) . $specialStar . '</div>'
+          . '<div class="text-slate-600 mt-1" style="font-size:11px;"><span class="fw-semibold">Pass:</span> ' . htmlspecialchars($row['password']) . $onuInline . '</div>'
+          . '<div class="text-slate-700 mt-1" style="font-size:11px;"><span class="fw-semibold">Name:</span> ' . htmlspecialchars($row['name']) . '</div>';
 
     // Col 2: Contact
     $emailHtml = !empty($row['email'])
