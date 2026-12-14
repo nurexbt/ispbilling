@@ -21,6 +21,7 @@
         var callMeta = null;
         var timerInterval = null;
         var ringInterval = null;
+        var ringbackInterval = null;
         var origDocTitle = document.title;
         var titleBlinkInterval = null;
         var audioCtx = null;
@@ -152,11 +153,27 @@
                 clearInterval(ringInterval);
                 ringInterval = null;
             }
+            if (ringbackInterval) {
+                clearInterval(ringbackInterval);
+                ringbackInterval = null;
+            }
             if (titleBlinkInterval) {
                 clearInterval(titleBlinkInterval);
                 titleBlinkInterval = null;
                 document.title = origDocTitle;
             }
+        }
+
+        function playRingbackBeep() {
+            // Classic pleasant dual-tone caller ringback tune (425 Hz + subtle 525 Hz chime)
+            playTone(425, 850, 0.12);
+            playTone(525, 850, 0.05);
+        }
+
+        function startRingback() {
+            stopRingtone();
+            playRingbackBeep();
+            ringbackInterval = setInterval(playRingbackBeep, 3200);
         }
 
         function startCallTimer() {
@@ -308,6 +325,23 @@
             $btnCall.addClass('d-none');
             $btnHangup.removeClass('d-none');
 
+            // Sanitize WebRTC SDP for Asterisk / Issabel compatibility (avoids 488 Bad Media Description)
+            session.on('sdp', function (e) {
+                if (e && e.originator === 'local' && e.sdp) {
+                    e.sdp = e.sdp.replace(/a=extmap-allow-mixed\r?\n/g, '');
+                }
+            });
+
+            // Fast ICE gathering cutoff so STUN latency doesn't stall call setup
+            var iceReadyTimer = null;
+            session.on('icecandidate', function (e) {
+                if (!iceReadyTimer && e && typeof e.ready === 'function') {
+                    iceReadyTimer = setTimeout(function () {
+                        try { e.ready(); } catch (err) {}
+                    }, 1200);
+                }
+            });
+
             session.on('peerconnection', function (e) {
                 attachPeerAudio(e.peerconnection);
             });
@@ -316,9 +350,13 @@
                 attachPeerAudio(session.connection);
             }
 
-            session.on('progress', function () {
+            session.on('progress', function (e) {
                 if (direction === 'outgoing') {
                     $callStateLabel.text('Ringing...');
+                    var hasEarlySdp = !!(e && e.response && e.response.status_code === 183 && e.response.body);
+                    if (!hasEarlySdp) {
+                        startRingback();
+                    }
                 }
             });
 
@@ -356,6 +394,12 @@
                 persistCallLog(st);
                 if (cause.indexOf('denied media') !== -1) {
                     diagnoseMediaFailure();
+                } else if (cause.indexOf('bad media') !== -1) {
+                    var respInfo = (e && e.message && e.message.status_code) ? (' (' + e.message.status_code + ')') : '';
+                    $configWarn.removeClass('d-none').html(
+                        'Bad Media Description' + respInfo + ': Issabel rejected WebRTC audio negotiation. On Issabel Extension settings check: <strong>AVPF = Yes</strong>, <strong>ICE Support = Yes</strong>, <strong>Encryption (SRTP) = Yes</strong>, <strong>DTLS Enable = Yes</strong>, <strong>DTLS Verify = Fingerprint</strong>, and valid <strong>dtlscertfile / dtlsprivatekey</strong>.'
+                    );
+                    if (typeof showToast === 'function') showToast('error', 'Call failed: Bad Media Description' + respInfo);
                 } else if (typeof showToast === 'function' && e && e.cause) {
                     showToast('warning', 'Call ended: ' + e.cause);
                 }
