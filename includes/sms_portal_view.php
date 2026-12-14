@@ -213,6 +213,21 @@ if ($gw_res && ($gw_row = $gw_res->fetch_assoc())) {
                                     <button type="button" class="btn btn-xs expiry-day-btn btn-outline-secondary" data-day="7">7 Days <span class="badge bg-secondary bg-opacity-10 text-dark ms-1 day-cnt" data-cnt-day="7">0</span></button>
                                     <button type="button" class="btn btn-xs expiry-day-btn btn-outline-primary" data-day="0-7">All (0-7d) <span class="badge bg-primary bg-opacity-10 text-primary ms-1 day-cnt" data-cnt-day="0-7">0</span></button>
                                 </div>
+                                <div class="row g-2 mt-2 pt-2 border-top border-slate-200 align-items-end">
+                                    <div class="col-5">
+                                        <label class="form-label text-slate-600 fw-semibold mb-1" style="font-size: 11px;">
+                                            <i class="bi bi-calendar-event text-primary me-1"></i>Select Expiry Date
+                                        </label>
+                                        <input type="date" id="smsExpireDateFrom" class="form-control form-control-sm shadow-none border-slate-200" style="font-size: 11.5px;">
+                                    </div>
+                                    <div class="col-5">
+                                        <label class="form-label text-slate-600 fw-semibold mb-1" style="font-size: 11px;">To Date <span class="text-slate-400 fw-normal">(Optional)</span></label>
+                                        <input type="date" id="smsExpireDateTo" class="form-control form-control-sm shadow-none border-slate-200" style="font-size: 11.5px;">
+                                    </div>
+                                    <div class="col-2 d-grid">
+                                        <button type="button" id="smsClearExpireDateBtn" class="btn btn-sm btn-outline-secondary d-none" title="Clear custom expiry date" style="font-size: 11px;">Clear</button>
+                                    </div>
+                                </div>
                             </div>
 
                             <!-- General Notice Filter Card -->
@@ -433,7 +448,7 @@ document.addEventListener('DOMContentLoaded', function() {
         if (dayVal === '0') {
             return 'প্রিয় গ্রাহক ({username}), আজ ({expire_date}) আপনার ইন্টারনেট বিল পরিশোধের শেষ দিন। সংযোগ সচল রাখতে অনুগ্রহ করে বকেয়া {payable_amount} টাকা আজই পরিশোধ করুন। ধন্যবাদ। - {company}';
         }
-        if (dayVal === '0-7') {
+        if (dayVal === '0-7' || dayVal === '' || dayVal === 'custom') {
             return 'প্রিয় গ্রাহক ({username}), আপনার ইন্টারনেট বিল পরিশোধের {days_phrase} (শেষ তারিখ: {expire_date})। সংযোগ সচল রাখতে অনুগ্রহ করে বকেয়া {payable_amount} টাকা পরিশোধ করুন। ধন্যবাদ। - {company}';
         }
         return 'প্রিয় গ্রাহক ({username}), আপনার ইন্টারনেট বিল পরিশোধের আর মাত্র ' + toBnDigits(dayVal) + ' দিন বাকি আছে (শেষ তারিখ: {expire_date})। সংযোগ সচল রাখতে অনুগ্রহ করে বকেয়া {payable_amount} টাকা পরিশোধ করুন। ধন্যবাদ। - {company}';
@@ -560,6 +575,8 @@ document.addEventListener('DOMContentLoaded', function() {
             data: {
                 mode: currentBulkMode,
                 expire_day: currentExpireDay,
+                expire_date_from: $('#smsExpireDateFrom').val() || '',
+                expire_date_to: $('#smsExpireDateTo').val() || '',
                 unpaid_only: $('#smsUnpaidOnlyChk').is(':checked') ? '1' : '0',
                 status_filter: $('#noticeStatusFilter').val() || 'active',
                 area_id: $('#noticeAreaFilter').val() || '0'
@@ -680,14 +697,12 @@ document.addEventListener('DOMContentLoaded', function() {
         applyBulkModeUI($(this).data('mode'));
     });
 
-    $(document).on('click', '.expiry-day-btn', function() {
-        var day = String($(this).data('day'));
-        currentExpireDay = day;
+    function updateExpiryPillHighlight(activeDay) {
         $('.expiry-day-btn').each(function() {
             var d = String($(this).data('day'));
             var $b = $(this);
             var $cnt = $b.find('.day-cnt');
-            if (d === day) {
+            if (activeDay !== '' && d === activeDay) {
                 $b.removeClass('btn-outline-secondary btn-outline-primary').addClass('btn-primary');
                 $cnt.removeClass('bg-secondary bg-opacity-10 text-dark bg-primary').addClass('bg-white text-primary');
             } else if (d === '0-7') {
@@ -698,6 +713,42 @@ document.addEventListener('DOMContentLoaded', function() {
                 $cnt.removeClass('bg-white text-primary').addClass('bg-secondary bg-opacity-10 text-dark');
             }
         });
+    }
+
+    $(document).on('click', '.expiry-day-btn', function() {
+        var day = String($(this).data('day'));
+        currentExpireDay = day;
+        $('#smsExpireDateFrom').val('');
+        $('#smsExpireDateTo').val('');
+        $('#smsClearExpireDateBtn').addClass('d-none');
+        updateExpiryPillHighlight(day);
+        applyAutoBillingTemplate(true);
+        loadSmsCustomers();
+    });
+
+    $('#smsExpireDateFrom, #smsExpireDateTo').on('change', function() {
+        var dFrom = $('#smsExpireDateFrom').val() || '';
+        var dTo = $('#smsExpireDateTo').val() || '';
+        if (dFrom || dTo) {
+            currentExpireDay = '';
+            $('#smsClearExpireDateBtn').removeClass('d-none');
+            updateExpiryPillHighlight('');
+            applyAutoBillingTemplate(true);
+        } else {
+            currentExpireDay = '0';
+            $('#smsClearExpireDateBtn').addClass('d-none');
+            updateExpiryPillHighlight('0');
+            applyAutoBillingTemplate(true);
+        }
+        loadSmsCustomers();
+    });
+
+    $('#smsClearExpireDateBtn').on('click', function() {
+        $('#smsExpireDateFrom').val('');
+        $('#smsExpireDateTo').val('');
+        $(this).addClass('d-none');
+        currentExpireDay = '0';
+        updateExpiryPillHighlight('0');
         applyAutoBillingTemplate(true);
         loadSmsCustomers();
     });

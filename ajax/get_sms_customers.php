@@ -10,11 +10,20 @@ if (!isset($_SESSION['user_id'])) {
     exit;
 }
 
-$mode         = trim($_REQUEST['mode'] ?? 'billing_reminder');
-$expireDay    = trim($_REQUEST['expire_day'] ?? '0');
-$unpaidOnly   = ($_REQUEST['unpaid_only'] ?? '1') === '1';
-$statusFilter = trim($_REQUEST['status_filter'] ?? 'active');
-$areaId       = intval($_REQUEST['area_id'] ?? 0);
+$mode           = trim($_REQUEST['mode'] ?? 'billing_reminder');
+$expireDay      = trim($_REQUEST['expire_day'] ?? '0');
+$expireDateFrom = trim($_REQUEST['expire_date_from'] ?? '');
+$expireDateTo   = trim($_REQUEST['expire_date_to'] ?? '');
+$unpaidOnly     = ($_REQUEST['unpaid_only'] ?? '1') === '1';
+$statusFilter   = trim($_REQUEST['status_filter'] ?? 'active');
+$areaId         = intval($_REQUEST['area_id'] ?? 0);
+
+if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $expireDateFrom)) {
+    $expireDateFrom = '';
+}
+if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $expireDateTo)) {
+    $expireDateTo = '';
+}
 
 $companyName = sms_get_company_name($conn);
 
@@ -72,10 +81,28 @@ if ($mode === 'billing_reminder') {
         }
     }
 
-    // Apply selected day filter
+    // Apply selected custom expiry date(s) or quick day filter
     $params = [];
     $types  = '';
-    if ($expireDay === '0-7') {
+    if ($expireDateFrom !== '' && $expireDateTo !== '') {
+        if ($expireDateFrom > $expireDateTo) {
+            $tmp = $expireDateFrom;
+            $expireDateFrom = $expireDateTo;
+            $expireDateTo = $tmp;
+        }
+        $reminderWhere[] = "c.billing_date BETWEEN ? AND ?";
+        $params[] = $expireDateFrom;
+        $params[] = $expireDateTo;
+        $types .= 'ss';
+    } elseif ($expireDateFrom !== '') {
+        $reminderWhere[] = "c.billing_date = ?";
+        $params[] = $expireDateFrom;
+        $types .= 's';
+    } elseif ($expireDateTo !== '') {
+        $reminderWhere[] = "c.billing_date <= ?";
+        $params[] = $expireDateTo;
+        $types .= 's';
+    } elseif ($expireDay === '0-7') {
         $reminderWhere[] = "c.billing_date BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 7 DAY)";
     } else {
         $dayInt = preg_match('/^[0-7]$/', $expireDay) ? intval($expireDay) : 0;
