@@ -228,11 +228,15 @@ while ($row = $result->fetch_assoc()) {
           . '<div class="text-slate-700 mt-1" style="font-size:11px;"><span class="fw-semibold">Name:</span> ' . htmlspecialchars($row['name']) . '</div>';
 
     // Col 2: Contact
+    $rawPhone = trim((string)($row['phone'] ?? ''));
+    $callBtnHtml = $rawPhone !== ''
+        ? ' <button type="button" class="btn btn-link p-0 ms-1 text-success align-baseline" onclick="if(window.BillsoftVoipDial) window.BillsoftVoipDial(\'' . htmlspecialchars($rawPhone, ENT_QUOTES) . '\');" title="Call via VoIP Softphone" style="font-size:11.5px;text-decoration:none;"><i class="bi bi-telephone-outbound-fill"></i></button>'
+        : '';
     $emailHtml = !empty($row['email'])
         ? '<div class="text-slate-500" style="font-size:11px;"><i class="bi bi-envelope text-slate-400 me-1"></i>' . htmlspecialchars($row['email']) . '</div>' : '';
     $nidHtml = !empty($row['nid_no'])
         ? '<div class="text-slate-500 mt-1" style="font-size:11px;"><i class="bi bi-person-badge text-slate-400 me-1"></i>NID: ' . htmlspecialchars($row['nid_no']) . '</div>' : '';
-    $col2 = '<div class="text-slate-700" style="font-size:12px;"><i class="bi bi-telephone text-slate-400 me-1"></i>' . htmlspecialchars($row['phone']) . '</div>'
+    $col2 = '<div class="text-slate-700" style="font-size:12px;"><i class="bi bi-telephone text-slate-400 me-1"></i>' . htmlspecialchars($rawPhone) . $callBtnHtml . '</div>'
           . $emailHtml . $nidHtml;
 
     // Col 3: Location

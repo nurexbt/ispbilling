@@ -202,5 +202,6 @@ $(document).ready(function() {
     });
 });
 </script>
+<?php include __DIR__ . '/voip_floating_widget.php'; ?>
 </body>
 </html>

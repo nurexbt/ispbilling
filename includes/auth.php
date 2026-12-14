@@ -106,6 +106,27 @@ function can_manage_sms_gateway() {
         || !empty($perms['sms_panel_manage']);
 }
 
+function can_manage_voip_settings() {
+    if (is_owner_portal_user()) {
+        return true;
+    }
+    if (!isset($_SESSION['permissions'])) {
+        return false;
+    }
+    $perms = $_SESSION['permissions'];
+    if (is_string($perms)) {
+        $perms = json_decode($perms, true);
+    }
+    if (!is_array($perms)) {
+        return false;
+    }
+    return !empty($perms['owner_full_access'])
+        || !empty($perms['company_view'])
+        || !empty($perms['company_edit'])
+        || !empty($perms['role_manager_full_access'])
+        || !empty($perms['voip_manage']);
+}
+
 // Function to check if user has a specific permission
 function has_permission($permission_key) {
     if (isset($_SESSION['role_name']) && (strtolower($_SESSION['role_name']) === 'sysadmin' || strtolower($_SESSION['role_name']) === 'owner')) {
@@ -270,7 +291,7 @@ if ($current_script == 'index.php') {
 }
 
 // Auto-check and ensure all required schema columns exist across tables (zero downtime on server deploy)
-if (isset($conn) && $conn instanceof mysqli && empty($_SESSION['__schema_verified_v12'])) {
+if (isset($conn) && $conn instanceof mysqli && empty($_SESSION['__schema_verified_v14'])) {
     try {
         // connection_request_tbl
         $chk_cr = $conn->query("SHOW COLUMNS FROM connection_request_tbl LIKE 'customer_id'");
@@ -513,8 +534,75 @@ if (isset($conn) && $conn instanceof mysqli && empty($_SESSION['__schema_verifie
             @$conn->query("ALTER TABLE sms_history_tbl ADD COLUMN bulk_numbers TEXT DEFAULT NULL AFTER sent_by");
         }
 
+        // VoIP Softphone tables
+        @$conn->query("CREATE TABLE IF NOT EXISTS voip_settings_tbl (
+            id INT(11) AUTO_INCREMENT PRIMARY KEY,
+            wss_url VARCHAR(255) DEFAULT '',
+            sip_domain VARCHAR(255) DEFAULT '',
+            stun_server VARCHAR(255) DEFAULT 'stun:stun.l.google.com:19302',
+            turn_server VARCHAR(255) DEFAULT '',
+            turn_username VARCHAR(120) DEFAULT '',
+            turn_password VARCHAR(120) DEFAULT '',
+            outbound_prefix VARCHAR(20) DEFAULT '',
+            auto_answer TINYINT(1) DEFAULT 0,
+            is_active TINYINT(1) DEFAULT 1,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        $chk_voip_cnt = $conn->query("SELECT COUNT(*) AS cnt FROM voip_settings_tbl");
+        if ($chk_voip_cnt && ($vRow = $chk_voip_cnt->fetch_assoc()) && intval($vRow['cnt']) === 0) {
+            @$conn->query("INSERT INTO voip_settings_tbl (wss_url, sip_domain, stun_server, is_active) VALUES ('', '', 'stun:stun.l.google.com:19302', 1)");
+        }
+
+        @$conn->query("CREATE TABLE IF NOT EXISTS voip_extensions_tbl (
+            id INT(11) AUTO_INCREMENT PRIMARY KEY,
+            portal_user_id INT(11) NOT NULL UNIQUE,
+            account_name VARCHAR(120) DEFAULT '',
+            sip_server VARCHAR(255) DEFAULT '',
+            sip_domain VARCHAR(255) DEFAULT '',
+            sip_extension VARCHAR(64) NOT NULL,
+            auth_username VARCHAR(64) DEFAULT '',
+            sip_password VARCHAR(255) NOT NULL,
+            display_name VARCHAR(120) DEFAULT '',
+            wss_port INT(11) DEFAULT 8089,
+            is_active TINYINT(1) DEFAULT 1,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        $voipExtExtraCols = [
+            'account_name'  => "VARCHAR(120) DEFAULT '' AFTER portal_user_id",
+            'sip_server'    => "VARCHAR(255) DEFAULT '' AFTER account_name",
+            'sip_domain'    => "VARCHAR(255) DEFAULT '' AFTER sip_server",
+            'auth_username' => "VARCHAR(64) DEFAULT '' AFTER sip_extension",
+            'wss_port'      => "INT(11) DEFAULT 8089 AFTER display_name"
+        ];
+        foreach ($voipExtExtraCols as $colName => $colDef) {
+            $chkCol = $conn->query("SHOW COLUMNS FROM voip_extensions_tbl LIKE '{$colName}'");
+            if ($chkCol && $chkCol->num_rows === 0) {
+                @$conn->query("ALTER TABLE voip_extensions_tbl ADD COLUMN {$colName} {$colDef}");
+            }
+        }
+
+        @$conn->query("CREATE TABLE IF NOT EXISTS voip_call_logs_tbl (
+            id INT(11) AUTO_INCREMENT PRIMARY KEY,
+            portal_user_id INT(11) DEFAULT NULL,
+            extension VARCHAR(64) DEFAULT '',
+            direction ENUM('outgoing', 'incoming') NOT NULL DEFAULT 'outgoing',
+            remote_number VARCHAR(64) NOT NULL,
+            customer_id INT(11) DEFAULT NULL,
+            status ENUM('answered', 'missed', 'rejected', 'failed', 'busy') NOT NULL DEFAULT 'answered',
+            duration_seconds INT(11) NOT NULL DEFAULT 0,
+            note VARCHAR(255) DEFAULT '',
+            started_at DATETIME NOT NULL,
+            ended_at DATETIME DEFAULT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            INDEX idx_voip_started (started_at),
+            INDEX idx_voip_customer (customer_id),
+            INDEX idx_voip_user (portal_user_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
         if (session_status() === PHP_SESSION_ACTIVE) {
-            $_SESSION['__schema_verified_v12'] = true;
+            $_SESSION['__schema_verified_v14'] = true;
         }
     } catch (Throwable $e) {
         // Suppress to ensure requests continue smoothly

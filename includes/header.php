@@ -157,6 +157,12 @@ $today_ymd_hdr = date('Y-m-d');
                 <span class="text-slate-500 fw-medium font-monospace d-none d-md-inline" style="font-size: 0.8rem;" id="header-time">02:05:45</span>
             </div>
 
+            <!-- VoIP Softphone Launcher -->
+            <button type="button" onclick="window.BillsoftVoipDial && window.BillsoftVoipDial();" class="btn btn-sm btn-outline-success rounded-pill d-inline-flex align-items-center gap-1 px-2.5 py-1" style="font-size: 11.5px; font-weight: 600;" title="Open VoIP Softphone Window">
+                <i class="bi bi-telephone-fill"></i>
+                <span class="d-none d-lg-inline">Softphone</span>
+            </button>
+
             <!-- Notifications -->
             <div class="dropdown">
                 <a href="#" id="headerAlertBtn" class="text-slate-500 position-relative fs-5 hover-slate-900 transition-colors text-decoration-none d-inline-flex align-items-center" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="Inactive Customer Alerts">
@@ -256,6 +262,36 @@ $today_ymd_hdr = date('Y-m-d');
             syncThemeUI(next);
         });
     })();
+
+    window.BillsoftVoipDial = function(phone) {
+        var clean = String(phone || '').replace(/[^0-9+*#]/g, '');
+        if (clean.length === 10 && clean.charAt(0) === '1') {
+            clean = '0' + clean;
+        }
+        if (typeof window.openBillsoftFloatingSoftphone === 'function') {
+            if (!clean) {
+                var panel = document.getElementById('voipFloatingPanel');
+                if (panel && !panel.classList.contains('d-none')) {
+                    document.getElementById('voipFloatMinBtn').click();
+                    return;
+                }
+            }
+            window.openBillsoftFloatingSoftphone(clean);
+            return;
+        }
+        if (window._voipSoftphoneInstance) {
+            if (clean) {
+                window._voipSoftphoneInstance.dial(clean);
+            }
+            var dialEl = document.getElementById('voipDialInput');
+            if (dialEl) {
+                dialEl.focus();
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+            return;
+        }
+        window.location.href = <?= json_encode($base_path . 'voip_portal.php') ?> + (clean ? ('?dial=' + encodeURIComponent(clean)) : '');
+    };
 
     window.refreshHeaderInactiveAlerts = function() {
         var endpoint = <?= json_encode($base_path . 'ajax/get_header_alerts.php') ?>;

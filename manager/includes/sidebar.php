@@ -115,6 +115,11 @@ $company_initials = strtoupper(substr($company_name, 0, 2));
                             <i class="bi bi-chat-dots"></i> <span>SMS Portal</span>
                         </a>
                     </li>
+                    <li class="nav-item mb-1">
+                        <a href="voip_portal.php" class="nav-link <?php echo (isset($active_menu) && $active_menu == 'voip_portal') ? 'active' : ''; ?>">
+                            <i class="bi bi-telephone"></i> <span>VoIP Softphone</span>
+                        </a>
+                    </li>
 
                     <li class="sidebar-menu-title">System & Settings</li>
                     <li class="nav-item mb-1">
