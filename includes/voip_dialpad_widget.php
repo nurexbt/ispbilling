@@ -81,10 +81,13 @@
 
         <!-- Dial Number Box -->
         <div class="input-group mb-2">
-            <span class="input-group-text bg-slate-50 border-slate-200 text-slate-500"><i class="bi bi-dialpad"></i></span>
+            <span class="input-group-text bg-slate-50 border-slate-200 text-slate-500"><i class="bi bi-grid-3x3-gap-fill"></i></span>
             <input type="text" id="voipDialInput" class="form-control fw-bold text-slate-800 shadow-none border-slate-200 font-monospace" placeholder="Enter phone or extension..." style="font-size: 15px;">
             <button type="button" id="voipBtnBackspace" class="btn btn-light border-slate-200 text-slate-600" title="Backspace">
                 <i class="bi bi-backspace"></i>
+            </button>
+            <button type="button" id="voipBtnClear" class="btn btn-light border-slate-200 text-danger" title="Clear Number">
+                <i class="bi bi-x-lg"></i>
             </button>
         </div>
 

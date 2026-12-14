@@ -21,6 +21,8 @@
         var callMeta = null;
         var timerInterval = null;
         var ringInterval = null;
+        var origDocTitle = document.title;
+        var titleBlinkInterval = null;
         var audioCtx = null;
         var isMuted = false;
         var isHeld = false;
@@ -109,7 +111,7 @@
             } catch (e) {}
         }
 
-        function playTone(freq, durationMs) {
+        function playTone(freq, durationMs, volume) {
             try {
                 ensureAudioCtx();
                 if (!audioCtx) return;
@@ -117,7 +119,7 @@
                 var gain = audioCtx.createGain();
                 osc.type = 'sine';
                 osc.frequency.value = freq;
-                gain.gain.value = 0.06;
+                gain.gain.value = (typeof volume === 'number') ? volume : 0.06;
                 osc.connect(gain);
                 gain.connect(audioCtx.destination);
                 osc.start();
@@ -127,19 +129,33 @@
             } catch (e) {}
         }
 
+        function playRingBurst() {
+            playTone(680, 260, 0.22);
+            setTimeout(function () { playTone(860, 260, 0.22); }, 290);
+            setTimeout(function () { playTone(680, 220, 0.20); }, 620);
+        }
+
         function startRingtone() {
             stopRingtone();
-            playTone(620, 320);
-            ringInterval = setInterval(function () {
-                playTone(620, 280);
-                setTimeout(function () { playTone(780, 280); }, 320);
-            }, 1800);
+            playRingBurst();
+            ringInterval = setInterval(playRingBurst, 1900);
+            origDocTitle = document.title;
+            var flip = false;
+            titleBlinkInterval = setInterval(function () {
+                flip = !flip;
+                document.title = flip ? 'Incoming Call...' : origDocTitle;
+            }, 900);
         }
 
         function stopRingtone() {
             if (ringInterval) {
                 clearInterval(ringInterval);
                 ringInterval = null;
+            }
+            if (titleBlinkInterval) {
+                clearInterval(titleBlinkInterval);
+                titleBlinkInterval = null;
+                document.title = origDocTitle;
             }
         }
 
@@ -686,6 +702,11 @@
                 $dialInput.val(v.slice(0, -1)).trigger('input');
             });
 
+            $('#voipBtnClear').on('click', function () {
+                $dialInput.val('').trigger('input').focus();
+                showMatchedCustomer(null);
+            });
+
             var lookupTimer = null;
             $dialInput.on('input', function () {
                 clearTimeout(lookupTimer);
@@ -762,6 +783,9 @@
         }
 
         bindUI();
+        // Unlock Web Audio API on first user gesture so incoming calls can ring reliably
+        document.addEventListener('click', ensureAudioCtx, { once: true, passive: true });
+        document.addEventListener('keydown', ensureAudioCtx, { once: true, passive: true });
         init();
 
         function wireDialOrQueue(phone) {
