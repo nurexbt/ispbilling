@@ -166,13 +166,15 @@ document.addEventListener('DOMContentLoaded', function() {
                 ? '<div class="fw-bold text-slate-800">' + esc(r.customer_username) + ' <span class="fw-normal text-slate-500">(' + esc(r.customer_name) + ')</span></div>'
                 : '';
 
+            var noteHtml = r.note ? '<div class="text-primary mt-0.5" style="font-size:10px;"><i class="bi bi-arrow-left-right me-1"></i>' + esc(r.note) + '</div>' : '';
+
             return '<tr>'
                 + '<td style="padding:10px 14px;white-space:nowrap;" class="text-slate-600">' + esc(r.started_at) + '</td>'
                 + '<td style="padding:10px 14px;">' + dirBadge + '</td>'
                 + '<td style="padding:10px 14px;">' + custLine + '<div class="font-monospace text-slate-700" style="font-size:11.5px;">' + esc(r.remote_number) + '</div></td>'
                 + '<td style="padding:10px 14px;"><span class="badge bg-light text-dark border me-1">' + esc(r.extension || '-') + '</span><span class="text-slate-600">' + esc(r.agent_name || '') + '</span></td>'
                 + '<td style="padding:10px 14px;" class="font-monospace fw-semibold text-slate-700">' + fmtDur(r.duration_seconds) + '</td>'
-                + '<td style="padding:10px 14px;"><span class="badge ' + stCls + '" style="font-size:10.5px;text-transform:capitalize;">' + esc(r.status) + '</span></td>'
+                + '<td style="padding:10px 14px;"><span class="badge ' + stCls + '" style="font-size:10.5px;text-transform:capitalize;">' + esc(r.status) + '</span>' + noteHtml + '</td>'
                 + '<td style="padding:10px 14px;" class="text-end">'
                 + '<button type="button" class="btn btn-sm btn-outline-success py-0 px-2 voip-redial-btn" data-phone="' + esc(r.remote_number) + '" title="Call Again" style="font-size:11px;"><i class="bi bi-telephone-fill"></i> Call</button>'
                 + '</td>'

@@ -48,6 +48,10 @@
         var $btnHangup = $('#voipBtnHangup');
         var $btnMute = $('#voipBtnMute');
         var $btnHold = $('#voipBtnHold');
+        var $btnTransfer = $('#voipBtnTransfer');
+        var $transferBox = $('#voipTransferBox');
+        var $transferSelect = $('#voipTransferSelect');
+        var $transferInput = $('#voipTransferInput');
         var $btnAnswer = $('#voipBtnAnswer');
         var $btnReject = $('#voipBtnReject');
         var $btnRegister = $('#voipBtnReconnect');
@@ -328,6 +332,7 @@
                     call_status: statusStr,
                     duration_seconds: dur,
                     extension: (voipConfig && voipConfig.extension) ? voipConfig.extension.sip_extension : '',
+                    note: callMeta.note || '',
                     started_at: formatNowMySQL(callMeta.startedAt),
                     ended_at: formatNowMySQL(endedAt)
                 },
@@ -348,6 +353,10 @@
             isHeld = false;
             $btnMute.removeClass('btn-warning text-dark').addClass('btn-outline-secondary').html('<i class="bi bi-mic-fill me-1"></i>Mute');
             $btnHold.removeClass('btn-warning text-dark').addClass('btn-outline-secondary').html('<i class="bi bi-pause-fill me-1"></i>Hold');
+            $transferBox.addClass('d-none');
+            $transferInput.val('');
+            $transferSelect.val('');
+            $('#voipTransferGoBtn').prop('disabled', false).html('<i class="bi bi-send-fill me-1"></i>Transfer');
             $incomingBanner.addClass('d-none');
             $callPanel.addClass('d-none');
             $btnCall.removeClass('d-none');
@@ -366,6 +375,7 @@
                 customerId: matchedCustomer ? matchedCustomer.id : 0,
                 startedAt: new Date(),
                 answeredAt: null,
+                note: '',
                 logged: false
             };
 
@@ -717,6 +727,87 @@
             }
         }
 
+        function loadTransferTargets() {
+            $.getJSON(apiUrl, { action: 'get_transfer_targets' }, function (res) {
+                if (!res || res.status !== 'success') return;
+                var list = res.targets || [];
+                var html = '<option value="">-- Choose staff extension or type below --</option>';
+                list.forEach(function (t) {
+                    html += '<option value="' + esc(t.sip_extension) + '">' + esc(t.sip_extension) + ' - ' + esc(t.label) + (t.role_name ? ' (' + esc(t.role_name) + ')' : '') + '</option>';
+                });
+                $transferSelect.html(html);
+            });
+        }
+
+        function transferCall(target) {
+            var cleanTarget = cleanDialTarget(target || $transferInput.val() || $transferSelect.val());
+            if (!cleanTarget) {
+                if (typeof showToast === 'function') showToast('warning', 'Select or enter a target extension to transfer.');
+                return;
+            }
+            if (!currentSession || !currentSession.isEstablished()) {
+                if (typeof showToast === 'function') showToast('warning', 'Call must be connected before transferring.');
+                return;
+            }
+            var domain = (voipConfig && voipConfig.settings && voipConfig.settings.sip_domain) ? voipConfig.settings.sip_domain : '';
+            var targetUri = domain ? ('sip:' + cleanTarget + '@' + domain) : cleanTarget;
+
+            var $goBtn = $('#voipTransferGoBtn');
+            var origGoHtml = $goBtn.html();
+            $goBtn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-1"></span>Sending...');
+            $callStateLabel.text('Transferring to ' + cleanTarget + '...');
+
+            try {
+                var referSub = currentSession.refer(targetUri, {
+                    eventHandlers: {
+                        requestSucceeded: function () {
+                            if (callMeta) {
+                                callMeta.note = 'Transferred to ' + cleanTarget;
+                            }
+                            if (typeof showToast === 'function') {
+                                showToast('info', 'Transfer initiated to Ext ' + cleanTarget + '...');
+                            }
+                        },
+                        accepted: function () {
+                            if (callMeta && !callMeta.note) {
+                                callMeta.note = 'Transferred to ' + cleanTarget;
+                            }
+                            if (typeof showToast === 'function') {
+                                showToast('success', 'Call transferred to Ext ' + cleanTarget + '.');
+                            }
+                            try {
+                                if (currentSession) currentSession.terminate();
+                            } catch (e) {}
+                        },
+                        requestFailed: function (e) {
+                            $goBtn.prop('disabled', false).html(origGoHtml);
+                            $callStateLabel.text('In Call');
+                            var reason = (e && e.cause) ? e.cause : ((e && e.response && e.response.reason_phrase) ? e.response.reason_phrase : 'Rejected by PBX');
+                            if (typeof showToast === 'function') {
+                                showToast('error', 'Transfer failed: ' + reason);
+                            }
+                        },
+                        failed: function (e) {
+                            $goBtn.prop('disabled', false).html(origGoHtml);
+                            $callStateLabel.text('In Call');
+                            var status = (e && e.status_line && e.status_line.reason_phrase) ? e.status_line.reason_phrase : 'Target did not accept transfer';
+                            if (typeof showToast === 'function') {
+                                showToast('error', 'Transfer failed: ' + status);
+                            }
+                        }
+                    }
+                });
+                if (!referSub) {
+                    $goBtn.prop('disabled', false).html(origGoHtml);
+                    if (typeof showToast === 'function') showToast('error', 'Unable to initiate call transfer.');
+                }
+            } catch (err) {
+                $goBtn.prop('disabled', false).html(origGoHtml);
+                $callStateLabel.text('In Call');
+                if (typeof showToast === 'function') showToast('error', 'Transfer error: ' + err.message);
+            }
+        }
+
         function bindUI() {
             setSoundEnabled(getSoundEnabled());
             $('#acctCallerTuneSelect').val(getCallerTuneStyle());
@@ -922,6 +1013,41 @@
                     currentSession.mute({ audio: true });
                     isMuted = true;
                     $btnMute.addClass('btn-warning text-dark').removeClass('btn-outline-secondary').html('<i class="bi bi-mic-mute-fill me-1"></i>Muted');
+                }
+            });
+
+            $('#voipBtnTransfer').on('click', function () {
+                if (!currentSession || !currentSession.isEstablished()) {
+                    if (typeof showToast === 'function') showToast('warning', 'Answer/connect the call first before transferring.');
+                    return;
+                }
+                if ($transferBox.hasClass('d-none')) {
+                    loadTransferTargets();
+                    $transferBox.removeClass('d-none');
+                    $transferInput.focus();
+                } else {
+                    $transferBox.addClass('d-none');
+                }
+            });
+
+            $transferSelect.on('change', function () {
+                if ($(this).val()) {
+                    $transferInput.val($(this).val());
+                }
+            });
+
+            $('#voipTransferGoBtn').on('click', function () {
+                transferCall();
+            });
+
+            $('#voipTransferCancelBtn').on('click', function () {
+                $transferBox.addClass('d-none');
+            });
+
+            $transferInput.on('keypress', function (e) {
+                if (e.which === 13) {
+                    e.preventDefault();
+                    transferCall();
                 }
             });
 

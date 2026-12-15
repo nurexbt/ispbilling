@@ -76,6 +76,27 @@
                 <button type="button" id="voipBtnHold" class="btn btn-sm btn-outline-secondary flex-fill rounded-3 fw-semibold" style="font-size: 11.5px;">
                     <i class="bi bi-pause-fill me-1"></i>Hold
                 </button>
+                <button type="button" id="voipBtnTransfer" class="btn btn-sm btn-outline-primary flex-fill rounded-3 fw-semibold" style="font-size: 11.5px;">
+                    <i class="bi bi-arrow-left-right me-1"></i>Transfer
+                </button>
+            </div>
+            <!-- Call Transfer Box -->
+            <div id="voipTransferBox" class="mt-2 pt-2 border-top border-primary border-opacity-25 d-none">
+                <label class="form-label fw-semibold text-slate-700 mb-1" style="font-size: 11px;">
+                    <i class="bi bi-arrow-left-right text-primary me-1"></i>Transfer Call to Extension
+                </label>
+                <select id="voipTransferSelect" class="form-select form-select-sm shadow-none border-slate-200 mb-1.5" style="font-size: 11.5px;">
+                    <option value="">-- Choose staff extension or type below --</option>
+                </select>
+                <div class="input-group input-group-sm">
+                    <input type="text" id="voipTransferInput" class="form-control shadow-none border-slate-200 font-monospace" placeholder="Ext e.g. 102">
+                    <button type="button" id="voipTransferGoBtn" class="btn btn-primary fw-semibold" style="font-size: 11px;">
+                        <i class="bi bi-send-fill me-1"></i>Transfer
+                    </button>
+                    <button type="button" id="voipTransferCancelBtn" class="btn btn-outline-secondary" style="font-size: 11px;" title="Cancel">
+                        <i class="bi bi-x"></i>
+                    </button>
+                </div>
             </div>
         </div>
 

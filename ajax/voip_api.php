@@ -252,6 +252,46 @@ if ($action === 'lookup_customer') {
     exit;
 }
 
+// ── 2B. List Available Transfer Target Extensions (For All Staff) ─────────────
+if ($action === 'get_transfer_targets') {
+    voip_ensure_ext_schema($conn);
+    $targets = [];
+    try {
+        $tSql = "SELECT ve.portal_user_id, ve.sip_extension, ve.display_name, ve.account_name,
+                        COALESCE(e.full_name, pu.username) AS staff_name,
+                        COALESCE(r.role_name, '') AS role_name
+                 FROM voip_extensions_tbl ve
+                 JOIN portal_user_tbl pu ON ve.portal_user_id = pu.id
+                 LEFT JOIN employee_tbl e ON pu.employee_id = e.id
+                 LEFT JOIN role_tbl r ON pu.role_id = r.id
+                 WHERE ve.is_active = 1
+                   AND ve.sip_extension != ''
+                   AND ve.portal_user_id != ?
+                 ORDER BY ve.sip_extension ASC";
+        $tStmt = $conn->prepare($tSql);
+        if ($tStmt) {
+            $tStmt->bind_param('i', $userId);
+            $tStmt->execute();
+            $tRes = $tStmt->get_result();
+            while ($tr = $tRes->fetch_assoc()) {
+                $targets[] = [
+                    'sip_extension' => (string)$tr['sip_extension'],
+                    'label'         => (string)($tr['display_name'] ?: $tr['staff_name']),
+                    'staff_name'    => (string)$tr['staff_name'],
+                    'role_name'     => (string)$tr['role_name']
+                ];
+            }
+            $tStmt->close();
+        }
+    } catch (Throwable $e) {}
+
+    echo json_encode([
+        'status'  => 'success',
+        'targets' => $targets
+    ]);
+    exit;
+}
+
 // ── 3. Log Call Record ────────────────────────────────────────────────────────
 if ($action === 'log_call' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $direction    = ($_POST['direction'] ?? 'outgoing') === 'incoming' ? 'incoming' : 'outgoing';
