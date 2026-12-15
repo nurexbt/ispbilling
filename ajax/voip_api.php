@@ -13,6 +13,32 @@ $userId    = intval($_SESSION['user_id']);
 $canManage = function_exists('can_manage_voip_settings') && can_manage_voip_settings();
 $action    = trim($_REQUEST['action'] ?? 'get_config');
 
+// Release PHP session file lock immediately so concurrent AJAX requests (get_config, test_connection, list_extensions, save_my_account) never block each other
+if (session_status() === PHP_SESSION_ACTIVE) {
+    session_write_close();
+}
+
+function voip_ensure_ext_schema($conn) {
+    static $done = false;
+    if ($done) return;
+    $done = true;
+    try {
+        $cols = [
+            'account_name'  => "VARCHAR(120) DEFAULT '' AFTER portal_user_id",
+            'sip_server'    => "VARCHAR(255) DEFAULT '' AFTER account_name",
+            'sip_domain'    => "VARCHAR(255) DEFAULT '' AFTER sip_server",
+            'auth_username' => "VARCHAR(64) DEFAULT '' AFTER sip_extension",
+            'wss_port'      => "INT(11) DEFAULT 8089 AFTER display_name"
+        ];
+        foreach ($cols as $c => $def) {
+            $chk = $conn->query("SHOW COLUMNS FROM voip_extensions_tbl LIKE '{$c}'");
+            if ($chk && $chk->num_rows === 0) {
+                $conn->query("ALTER TABLE voip_extensions_tbl ADD COLUMN {$c} {$def}");
+            }
+        }
+    } catch (Throwable $e) {}
+}
+
 function voip_digits_only($num) {
     return preg_replace('/[^0-9]/', '', (string)$num);
 }
@@ -82,6 +108,7 @@ function voip_find_customer_by_phone($conn, $rawNumber) {
 
 // ── 1. Get Current User's VoIP Config ─────────────────────────────────────────
 if ($action === 'get_config') {
+    voip_ensure_ext_schema($conn);
     $settings = [
         'wss_url'         => '',
         'sip_domain'      => '',
@@ -178,34 +205,39 @@ if ($action === 'save_my_account' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
+    voip_ensure_ext_schema($conn);
     $isActive = 1;
-    $stmt = $conn->prepare("INSERT INTO voip_extensions_tbl
-                            (portal_user_id, account_name, sip_server, sip_domain, sip_extension, auth_username, sip_password, display_name, wss_port, is_active)
-                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                            ON DUPLICATE KEY UPDATE
-                            account_name = VALUES(account_name),
-                            sip_server = VALUES(sip_server),
-                            sip_domain = VALUES(sip_domain),
-                            sip_extension = VALUES(sip_extension),
-                            auth_username = VALUES(auth_username),
-                            sip_password = VALUES(sip_password),
-                            display_name = VALUES(display_name),
-                            wss_port = VALUES(wss_port),
-                            is_active = VALUES(is_active)");
-    if ($stmt) {
-        $stmt->bind_param('isssssssii', $userId, $accountName, $sipServer, $sipDomain, $sipExt, $authUser, $sipPass, $displayName, $wssPort, $isActive);
-        if ($stmt->execute()) {
+    try {
+        $stmt = $conn->prepare("INSERT INTO voip_extensions_tbl
+                                (portal_user_id, account_name, sip_server, sip_domain, sip_extension, auth_username, sip_password, display_name, wss_port, is_active)
+                                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                ON DUPLICATE KEY UPDATE
+                                account_name = VALUES(account_name),
+                                sip_server = VALUES(sip_server),
+                                sip_domain = VALUES(sip_domain),
+                                sip_extension = VALUES(sip_extension),
+                                auth_username = VALUES(auth_username),
+                                sip_password = VALUES(sip_password),
+                                display_name = VALUES(display_name),
+                                wss_port = VALUES(wss_port),
+                                is_active = VALUES(is_active)");
+        if ($stmt) {
+            $stmt->bind_param('isssssssii', $userId, $accountName, $sipServer, $sipDomain, $sipExt, $authUser, $sipPass, $displayName, $wssPort, $isActive);
+            if ($stmt->execute()) {
+                $stmt->close();
+                echo json_encode([
+                    'status'  => 'success',
+                    'wss_url' => voip_build_wss_url($sipServer, $wssPort),
+                    'message' => "Account saved for extension {$sipExt}."
+                ]);
+                exit;
+            }
             $stmt->close();
-            echo json_encode([
-                'status'  => 'success',
-                'wss_url' => voip_build_wss_url($sipServer, $wssPort),
-                'message' => "Account saved for extension {$sipExt}."
-            ]);
-            exit;
         }
-        $stmt->close();
+        echo json_encode(['status' => 'error', 'message' => 'Failed to save your SIP account settings.']);
+    } catch (Throwable $e) {
+        echo json_encode(['status' => 'error', 'message' => 'DB Error: ' . $e->getMessage()]);
     }
-    echo json_encode(['status' => 'error', 'message' => 'Failed to save your SIP account settings.']);
     exit;
 }
 
@@ -441,34 +473,48 @@ if ($action === 'save_settings' && $_SERVER['REQUEST_METHOD'] === 'POST') {
 
 // ── 6. List Staff SIP Extensions ──────────────────────────────────────────────
 if ($action === 'list_extensions') {
+    voip_ensure_ext_schema($conn);
     $extensions = [];
-    $sql = "SELECT ve.*, pu.username AS portal_username,
-                   COALESCE(e.full_name, pu.username) AS staff_name,
-                   COALESCE(r.role_name, '') AS role_name
-            FROM voip_extensions_tbl ve
-            JOIN portal_user_tbl pu ON ve.portal_user_id = pu.id
-            LEFT JOIN employee_tbl e ON pu.employee_id = e.id
-            LEFT JOIN role_tbl r ON pu.role_id = r.id
-            ORDER BY ve.sip_extension ASC";
-    $res = @$conn->query($sql);
-    if ($res) {
-        while ($row = $res->fetch_assoc()) {
-            $extensions[] = $row;
+    try {
+        $sql = "SELECT ve.*, pu.username AS portal_username,
+                       COALESCE(e.full_name, pu.username) AS staff_name,
+                       COALESCE(r.role_name, '') AS role_name
+                FROM voip_extensions_tbl ve
+                JOIN portal_user_tbl pu ON ve.portal_user_id = pu.id
+                LEFT JOIN employee_tbl e ON pu.employee_id = e.id
+                LEFT JOIN role_tbl r ON pu.role_id = r.id
+                ORDER BY ve.sip_extension ASC";
+        $res = $conn->query($sql);
+        if ($res) {
+            while ($row = $res->fetch_assoc()) {
+                $extensions[] = $row;
+            }
         }
-    }
+    } catch (Throwable $e) {}
 
     $users = [];
-    $uSql = "SELECT pu.id, pu.username, COALESCE(e.full_name, pu.username) AS staff_name, COALESCE(r.role_name, '') AS role_name
-             FROM portal_user_tbl pu
-             LEFT JOIN employee_tbl e ON pu.employee_id = e.id
-             LEFT JOIN role_tbl r ON pu.role_id = r.id
-             WHERE pu.status = 1
-             ORDER BY staff_name ASC";
-    $uRes = @$conn->query($uSql);
-    if ($uRes) {
-        while ($ur = $uRes->fetch_assoc()) {
-            $users[] = $ur;
+    try {
+        $uSql = "SELECT pu.id, pu.username, COALESCE(e.full_name, pu.username) AS staff_name, COALESCE(r.role_name, '') AS role_name
+                 FROM portal_user_tbl pu
+                 LEFT JOIN employee_tbl e ON pu.employee_id = e.id
+                 LEFT JOIN role_tbl r ON pu.role_id = r.id
+                 WHERE COALESCE(pu.is_active, 1) = 1
+                 ORDER BY staff_name ASC";
+        $uRes = $conn->query($uSql);
+        if ($uRes) {
+            while ($ur = $uRes->fetch_assoc()) {
+                $users[] = $ur;
+            }
         }
+    } catch (Throwable $e) {
+        try {
+            $uRes2 = $conn->query("SELECT pu.id, pu.username, COALESCE(e.full_name, pu.username) AS staff_name, COALESCE(r.role_name, '') AS role_name FROM portal_user_tbl pu LEFT JOIN employee_tbl e ON pu.employee_id = e.id LEFT JOIN role_tbl r ON pu.role_id = r.id ORDER BY staff_name ASC");
+            if ($uRes2) {
+                while ($ur = $uRes2->fetch_assoc()) {
+                    $users[] = $ur;
+                }
+            }
+        } catch (Throwable $e2) {}
     }
 
     echo json_encode([

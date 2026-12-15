@@ -192,7 +192,10 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function loadExtensions() {
         $.getJSON(ajaxBase + 'ajax/voip_api.php', { action: 'list_extensions' }, function(res) {
-            if (!res || res.status !== 'success') return;
+            if (!res || res.status !== 'success') {
+                $('#voipExtTbody').html('<tr><td colspan="5" class="text-center text-danger py-4">' + esc((res && res.message) || 'Failed to load extensions.') + '</td></tr>');
+                return;
+            }
 
             var $sel = $('#voipUserSelect');
             var prevVal = $sel.val();
@@ -223,6 +226,8 @@ document.addEventListener('DOMContentLoaded', function() {
                     + '</tr>';
             }).join('');
             $('#voipExtTbody').html(html);
+        }).fail(function(xhr) {
+            $('#voipExtTbody').html('<tr><td colspan="5" class="text-center text-danger py-4">Error loading extensions (HTTP ' + (xhr && xhr.status ? xhr.status : 'error') + ').</td></tr>');
         });
     }
 

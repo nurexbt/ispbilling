@@ -18,6 +18,9 @@
         </div>
         <div class="d-flex align-items-center gap-1 flex-shrink-0">
             <span id="voipRegStatusBadge" class="badge bg-secondary text-white px-2 py-1" style="font-size: 10px;">Offline</span>
+            <button type="button" id="voipSoundToggleBtn" class="btn btn-sm btn-outline-light border-0 px-1 py-0" title="Ringtone &amp; Caller Tune On/Off">
+                <i class="bi bi-volume-up-fill"></i>
+            </button>
             <button type="button" id="voipMyAccountBtn" class="btn btn-sm btn-outline-light border-0 px-1 py-0" title="SIP Account Setup (Extension)">
                 <i class="bi bi-gear-fill"></i>
             </button>
@@ -171,6 +174,24 @@
                         <div class="col-6">
                             <label class="form-label text-slate-700 fw-semibold mb-1" style="font-size: 11.5px;">Display Name</label>
                             <input type="text" name="display_name" id="acctDisplayInput" class="form-control form-control-sm shadow-none border-slate-200" placeholder="Linko">
+                        </div>
+                    </div>
+
+                    <div class="p-2.5 px-3 rounded-3 border bg-slate-50 border-slate-200 mb-3">
+                        <div class="d-flex justify-content-between align-items-center mb-1.5">
+                            <span class="fw-semibold text-slate-700" style="font-size: 11px;"><i class="bi bi-music-note-beamed text-primary me-1"></i>Ringtone &amp; Outgoing Caller Tune</span>
+                        </div>
+                        <select id="acctCallerTuneSelect" class="form-select form-select-sm shadow-none border-slate-200 mb-2" style="font-size: 11.5px;">
+                            <option value="melodic">Melodic Caller Tune (Warm Chime)</option>
+                            <option value="classic">Classic Phone Ringback (440 + 480 Hz)</option>
+                        </select>
+                        <div class="d-flex gap-2">
+                            <button type="button" id="voipTestRingBtn" class="btn btn-xs btn-outline-primary flex-fill py-1">
+                                <i class="bi bi-bell-fill me-1"></i>Test Ringtone
+                            </button>
+                            <button type="button" id="voipTestTuneBtn" class="btn btn-xs btn-outline-success flex-fill py-1">
+                                <i class="bi bi-music-note me-1"></i>Test Caller Tune
+                            </button>
                         </div>
                     </div>
 

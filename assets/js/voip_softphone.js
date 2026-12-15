@@ -100,6 +100,24 @@
             onRegChange(state, text || '');
         }
 
+        function getSoundEnabled() {
+            try { return localStorage.getItem('billsoft_voip_sound') !== '0'; } catch (e) { return true; }
+        }
+
+        function setSoundEnabled(val) {
+            try { localStorage.setItem('billsoft_voip_sound', val ? '1' : '0'); } catch (e) {}
+            var $btn = $('#voipSoundToggleBtn i');
+            if ($btn.length) {
+                $btn.removeClass('bi-volume-up-fill bi-volume-mute-fill text-danger')
+                    .addClass(val ? 'bi-volume-up-fill' : 'bi-volume-mute-fill text-danger');
+            }
+            if (!val) stopRingtone();
+        }
+
+        function getCallerTuneStyle() {
+            try { return localStorage.getItem('billsoft_voip_tune') || 'melodic'; } catch (e) { return 'melodic'; }
+        }
+
         function ensureAudioCtx() {
             try {
                 if (!audioCtx) {
@@ -112,34 +130,53 @@
             } catch (e) {}
         }
 
-        function playTone(freq, durationMs, volume) {
+        function playSmoothNote(freq, delayMs, durationMs, volume, waveType) {
             try {
                 ensureAudioCtx();
                 if (!audioCtx) return;
+                var startT = audioCtx.currentTime + (delayMs || 0) / 1000;
+                var endT = startT + Math.max(0.05, (durationMs || 250) / 1000);
+                var peak = (typeof volume === 'number') ? volume : 0.14;
+
                 var osc = audioCtx.createOscillator();
                 var gain = audioCtx.createGain();
-                osc.type = 'sine';
-                osc.frequency.value = freq;
-                gain.gain.value = (typeof volume === 'number') ? volume : 0.06;
+                osc.type = waveType || 'sine';
+                osc.frequency.setValueAtTime(freq, startT);
+
+                gain.gain.setValueAtTime(0.0001, startT);
+                gain.gain.linearRampToValueAtTime(peak, startT + 0.015);
+                gain.gain.exponentialRampToValueAtTime(0.0001, endT);
+
                 osc.connect(gain);
                 gain.connect(audioCtx.destination);
-                osc.start();
-                setTimeout(function () {
-                    try { osc.stop(); osc.disconnect(); } catch (e) {}
-                }, durationMs);
+                osc.start(startT);
+                osc.stop(endT + 0.02);
             } catch (e) {}
         }
 
+        function playTone(freq, durationMs, volume) {
+            playSmoothNote(freq, 0, durationMs, volume, 'sine');
+        }
+
         function playRingBurst() {
-            playTone(680, 260, 0.22);
-            setTimeout(function () { playTone(860, 260, 0.22); }, 290);
-            setTimeout(function () { playTone(680, 220, 0.20); }, 620);
+            if (!getSoundEnabled()) return;
+            // Crisp melodic IP-phone double ring (G5 - B5 - D6 - G6)
+            playSmoothNote(784, 0, 140, 0.24, 'triangle');
+            playSmoothNote(988, 120, 140, 0.24, 'triangle');
+            playSmoothNote(1175, 240, 160, 0.26, 'triangle');
+            playSmoothNote(1568, 380, 240, 0.24, 'sine');
+
+            playSmoothNote(784, 720, 140, 0.24, 'triangle');
+            playSmoothNote(988, 840, 140, 0.24, 'triangle');
+            playSmoothNote(1175, 960, 260, 0.26, 'sine');
         }
 
         function startRingtone() {
             stopRingtone();
-            playRingBurst();
-            ringInterval = setInterval(playRingBurst, 1900);
+            if (getSoundEnabled()) {
+                playRingBurst();
+                ringInterval = setInterval(playRingBurst, 2100);
+            }
             origDocTitle = document.title;
             var flip = false;
             titleBlinkInterval = setInterval(function () {
@@ -165,15 +202,28 @@
         }
 
         function playRingbackBeep() {
-            // Classic pleasant dual-tone caller ringback tune (425 Hz + subtle 525 Hz chime)
-            playTone(425, 850, 0.12);
-            playTone(525, 850, 0.05);
+            if (!getSoundEnabled()) return;
+            var style = getCallerTuneStyle();
+            if (style === 'classic') {
+                // Classic standard telephone ringback (440 Hz + 480 Hz dual tone)
+                playSmoothNote(440, 0, 1050, 0.14, 'sine');
+                playSmoothNote(480, 0, 1050, 0.14, 'sine');
+            } else {
+                // Warm melodic outgoing caller tune (C5 -> E5 -> G5 -> E5 -> C6)
+                playSmoothNote(523.25, 0, 260, 0.14, 'sine');
+                playSmoothNote(659.25, 220, 260, 0.15, 'sine');
+                playSmoothNote(783.99, 440, 320, 0.16, 'sine');
+                playSmoothNote(659.25, 720, 260, 0.13, 'sine');
+                playSmoothNote(1046.5, 960, 480, 0.12, 'sine');
+            }
         }
 
         function startRingback() {
             stopRingtone();
+            if (!getSoundEnabled()) return;
             playRingbackBeep();
-            ringbackInterval = setInterval(playRingbackBeep, 3200);
+            var intervalMs = getCallerTuneStyle() === 'classic' ? 3200 : 2600;
+            ringbackInterval = setInterval(playRingbackBeep, intervalMs);
         }
 
         function startCallTimer() {
@@ -325,10 +375,17 @@
             $btnCall.addClass('d-none');
             $btnHangup.removeClass('d-none');
 
-            // Sanitize WebRTC SDP for Asterisk / Issabel compatibility (avoids 488 Bad Media Description)
+            // Sanitize WebRTC SDP for Asterisk / Issabel compatibility & inspect remote answer SDP
+            var lastRemoteSdpIssue = '';
             session.on('sdp', function (e) {
                 if (e && e.originator === 'local' && e.sdp) {
                     e.sdp = e.sdp.replace(/a=extmap-allow-mixed\r?\n/g, '');
+                } else if (e && e.originator === 'remote' && e.sdp) {
+                    var missing = [];
+                    if (e.sdp.indexOf('a=rtcp-mux') === -1) missing.push('<strong>rtcp_mux = Yes</strong>');
+                    if (e.sdp.indexOf('a=fingerprint') === -1) missing.push('<strong>DTLS Fingerprint / valid dtlscertfile</strong>');
+                    if (e.sdp.indexOf('SAVPF') === -1) missing.push('<strong>AVPF + Encryption (SRTP) = Yes</strong>');
+                    lastRemoteSdpIssue = missing.join(', ');
                 }
             });
 
@@ -350,11 +407,14 @@
                 attachPeerAudio(session.connection);
             }
 
+            if (direction === 'outgoing') {
+                startRingback();
+            }
+
             session.on('progress', function (e) {
                 if (direction === 'outgoing') {
                     $callStateLabel.text('Ringing...');
-                    var hasEarlySdp = !!(e && e.response && e.response.status_code === 183 && e.response.body);
-                    if (!hasEarlySdp) {
+                    if (!ringbackInterval) {
                         startRingback();
                     }
                 }
@@ -395,10 +455,16 @@
                 if (cause.indexOf('denied media') !== -1) {
                     diagnoseMediaFailure();
                 } else if (cause.indexOf('bad media') !== -1) {
-                    var respInfo = (e && e.message && e.message.status_code) ? (' (' + e.message.status_code + ')') : '';
-                    $configWarn.removeClass('d-none').html(
-                        'Bad Media Description' + respInfo + ': Issabel rejected WebRTC audio negotiation. On Issabel Extension settings check: <strong>AVPF = Yes</strong>, <strong>ICE Support = Yes</strong>, <strong>Encryption (SRTP) = Yes</strong>, <strong>DTLS Enable = Yes</strong>, <strong>DTLS Verify = Fingerprint</strong>, and valid <strong>dtlscertfile / dtlsprivatekey</strong>.'
-                    );
+                    var respCode = (e && e.message && e.message.status_code) ? String(e.message.status_code) : '';
+                    var respInfo = respCode ? (' (' + respCode + ')') : '';
+                    var detailHtml = '';
+                    if (respCode === '200') {
+                        detailHtml = 'Call answered (200 OK), but Chrome rejected the router audio SDP'
+                            + (lastRemoteSdpIssue ? (' because Issabel omitted: ' + lastRemoteSdpIssue + '.') : '. Set <strong>rtcp_mux = Yes</strong>, <strong>DTLS Verify = Fingerprint</strong>, and <strong>Encryption = Yes</strong> on Issabel Extension settings.');
+                    } else {
+                        detailHtml = 'Issabel rejected WebRTC audio negotiation' + respInfo + '. On Issabel Extension settings check: <strong>rtcp_mux = Yes</strong>, <strong>AVPF = Yes</strong>, <strong>ICE Support = Yes</strong>, <strong>Encryption (SRTP) = Yes</strong>, <strong>DTLS Enable = Yes</strong>, <strong>DTLS Verify = Fingerprint</strong>, and valid <strong>dtlscertfile / dtlsprivatekey</strong>.';
+                    }
+                    $configWarn.removeClass('d-none').html('Bad Media Description' + respInfo + ': ' + detailHtml);
                     if (typeof showToast === 'function') showToast('error', 'Call failed: Bad Media Description' + respInfo);
                 } else if (typeof showToast === 'function' && e && e.cause) {
                     showToast('warning', 'Call ended: ' + e.cause);
@@ -652,8 +718,34 @@
         }
 
         function bindUI() {
+            setSoundEnabled(getSoundEnabled());
+            $('#acctCallerTuneSelect').val(getCallerTuneStyle());
+
+            $('#voipSoundToggleBtn').on('click', function () {
+                var next = !getSoundEnabled();
+                setSoundEnabled(next);
+                if (typeof showToast === 'function') {
+                    showToast('info', next ? 'Ringtone & Caller Tune enabled' : 'Ringtone & Caller Tune muted');
+                }
+            });
+
+            $('#acctCallerTuneSelect').on('change', function () {
+                try { localStorage.setItem('billsoft_voip_tune', $(this).val()); } catch (e) {}
+            });
+
+            $('#voipTestRingBtn').on('click', function () {
+                setSoundEnabled(true);
+                playRingBurst();
+            });
+
+            $('#voipTestTuneBtn').on('click', function () {
+                setSoundEnabled(true);
+                playRingbackBeep();
+            });
+
             $('#voipMyAccountBtn').on('click', function () {
                 populateAccountModal();
+                $('#acctCallerTuneSelect').val(getCallerTuneStyle());
                 $('#voipAcctTestResult').addClass('d-none').empty();
                 $('#voipMyAccountModal').modal('show');
             });
@@ -688,9 +780,13 @@
                             else alert((res && res.message) || 'Failed to save.');
                         }
                     },
-                    error: function () {
+                    error: function (xhr) {
                         $btn.prop('disabled', false).html(orig);
-                        if (typeof showToast === 'function') showToast('error', 'Network error while saving SIP account.');
+                        var errDetail = (xhr && xhr.responseJSON && xhr.responseJSON.message)
+                            ? xhr.responseJSON.message
+                            : ('Server error' + (xhr && xhr.status ? ' (HTTP ' + xhr.status + ')' : '') + ' while saving SIP account.');
+                        if (typeof showToast === 'function') showToast('error', errDetail);
+                        else alert(errDetail);
                     }
                 });
             });
@@ -704,31 +800,78 @@
                     return;
                 }
                 var wssUrl = /^wss?:\/\//i.test(srv) ? srv : ('wss://' + srv.replace(/\/.*$/, '').replace(/:[0-9]+$/, '') + ':' + port + '/ws');
-                $box.removeClass('d-none bg-success bg-danger bg-warning bg-opacity-10 border-success border-danger border-warning').addClass('bg-light border-slate-200').text('Testing ' + wssUrl + '...');
+                $box.removeClass('d-none bg-success bg-danger bg-warning bg-opacity-10 border-success border-danger border-warning text-success text-danger text-dark').addClass('bg-light border-slate-200').text('Testing ' + wssUrl + '...');
 
-                $.getJSON(apiUrl, { action: 'test_connection', sip_server: srv, wss_port: port }, function (tcpRes) {
-                    var tcpOk = !!(tcpRes && tcpRes.tcp_ok);
-                    var settled = false;
-                    var ws;
-                    var finish = function (wsOk, wsMsg) {
-                        if (settled) return;
-                        settled = true;
-                        try { if (ws && ws.readyState <= 1) ws.close(); } catch (e) {}
-                        var cls = (tcpOk && wsOk) ? 'bg-success bg-opacity-10 border-success text-success' : ((tcpOk || wsOk) ? 'bg-warning bg-opacity-10 border-warning text-dark' : 'bg-danger bg-opacity-10 border-danger text-danger');
-                        var trustUrl = wssUrl.replace(/^wss:/i, 'https:');
-                        var hint = !wsOk ? ('<div class="mt-1">Trust SSL once: <a href="' + esc(trustUrl) + '" target="_blank" class="fw-bold">' + esc(trustUrl) + '</a></div>') : '';
-                        $box.removeClass('bg-light border-slate-200').addClass(cls).html('<div>' + esc(tcpRes ? tcpRes.message : '') + '</div><div>' + esc(wsMsg) + '</div>' + hint);
-                    };
-                    var t = setTimeout(function () { finish(false, 'WSS handshake timeout (check port ' + port + ' / SSL).'); }, 4000);
-                    try {
-                        ws = new WebSocket(wssUrl, 'sip');
-                        ws.onopen = function () { clearTimeout(t); finish(true, 'Browser WSS SIP handshake OK!'); };
-                        ws.onerror = function () { clearTimeout(t); finish(false, 'Browser WSS blocked (SSL cert or closed port).'); };
-                    } catch (err) {
-                        clearTimeout(t);
-                        finish(false, 'WebSocket error: ' + err.message);
+                var tcpResultMsg = 'Checking server TCP...';
+                var tcpOk = false;
+                var tcpDone = false;
+                var wsDone = false;
+                var wsOk = false;
+                var wsResultMsg = 'Checking browser WSS...';
+
+                function renderCombined() {
+                    if (!tcpDone || !wsDone) return;
+                    var cls = (tcpOk && wsOk) ? 'bg-success bg-opacity-10 border-success text-success' : ((tcpOk || wsOk) ? 'bg-warning bg-opacity-10 border-warning text-dark' : 'bg-danger bg-opacity-10 border-danger text-danger');
+                    var trustUrl = wssUrl.replace(/^wss:/i, 'https:');
+                    var hint = !wsOk ? ('<div class="mt-1">Trust SSL once: <a href="' + esc(trustUrl) + '" target="_blank" class="fw-bold">' + esc(trustUrl) + '</a></div>') : '';
+                    $box.removeClass('bg-light border-slate-200').addClass(cls).html('<div>' + esc(tcpResultMsg) + '</div><div>' + esc(wsResultMsg) + '</div>' + hint);
+                }
+
+                $.ajax({
+                    url: apiUrl,
+                    type: 'GET',
+                    dataType: 'json',
+                    timeout: 5000,
+                    data: { action: 'test_connection', sip_server: srv, wss_port: port },
+                    success: function (tcpRes) {
+                        tcpOk = !!(tcpRes && tcpRes.tcp_ok);
+                        tcpResultMsg = (tcpRes && tcpRes.message) ? tcpRes.message : 'TCP check completed.';
+                        tcpDone = true;
+                        renderCombined();
+                    },
+                    error: function (xhr) {
+                        tcpOk = false;
+                        tcpResultMsg = 'Server TCP check failed (HTTP ' + (xhr && xhr.status ? xhr.status : 'timeout') + ').';
+                        tcpDone = true;
+                        renderCombined();
                     }
                 });
+
+                var ws;
+                var t = setTimeout(function () {
+                    if (wsDone) return;
+                    wsDone = true;
+                    wsOk = false;
+                    wsResultMsg = 'WSS handshake timeout (check port ' + port + ' / SSL).';
+                    try { if (ws && ws.readyState <= 1) ws.close(); } catch (e) {}
+                    renderCombined();
+                }, 4500);
+                try {
+                    ws = new WebSocket(wssUrl, 'sip');
+                    ws.onopen = function () {
+                        if (wsDone) return;
+                        clearTimeout(t);
+                        wsDone = true;
+                        wsOk = true;
+                        wsResultMsg = 'Browser WSS SIP handshake OK!';
+                        try { ws.close(); } catch (e) {}
+                        renderCombined();
+                    };
+                    ws.onerror = function () {
+                        if (wsDone) return;
+                        clearTimeout(t);
+                        wsDone = true;
+                        wsOk = false;
+                        wsResultMsg = 'Browser WSS blocked (SSL cert or closed port).';
+                        renderCombined();
+                    };
+                } catch (err) {
+                    clearTimeout(t);
+                    wsDone = true;
+                    wsOk = false;
+                    wsResultMsg = 'WebSocket error: ' + err.message;
+                    renderCombined();
+                }
             });
 
             $('.voip-key').on('click', function () {
