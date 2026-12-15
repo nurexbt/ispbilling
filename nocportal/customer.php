@@ -182,6 +182,11 @@ $expired_clients = intval($stats['expired_customers'] ?? 0);
                 <input type="text" id="searchCustomer" class="toolbar-input" placeholder="Search customers...">
             </div>
             <div class="d-flex gap-2">
+                <?php if (has_permission('customer_edit') || has_permission('customer_add')): ?>
+                <button type="button" id="syncPortalToRouterBtn" data-ajax-url="../ajax/sync_portal_to_router.php" class="btn btn-sm btn-white border-slate-200 shadow-sm d-flex align-items-center gap-1" style="font-size: 12px; font-weight: 500; color: #047857;" title="Create missing portal PPPoE customers on Mikrotik router">
+                    <i class="bi bi-cloud-upload text-success" id="syncPortalRouterIcon"></i> <span id="syncPortalRouterText">Portal to Router</span>
+                </button>
+                <?php endif; ?>
                 <a href="../ajax/export_customers.php" class="btn btn-sm btn-white border-slate-200 shadow-sm d-flex align-items-center gap-1" style="font-size: 12px; font-weight: 500; color: #475569;"><i class="bi bi-download"></i> Export CSV</a>
                 <?php if (has_permission('customer_add')): ?>
                 <button type="button" class="btn btn-sm btn-white border-slate-200 shadow-sm d-flex align-items-center gap-1" data-bs-toggle="modal" data-bs-target="#importClientModal" style="font-size: 12px; font-weight: 500; color: #475569;"><i class="bi bi-upload"></i> Import CSV</button>

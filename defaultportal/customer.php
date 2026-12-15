@@ -109,6 +109,11 @@ $expired_clients = intval($b_stats['expired_customers'] ?? 0);
                 <button type="button" id="syncRouterBtn" class="btn btn-sm btn-white border-slate-200 shadow-sm d-flex align-items-center gap-1" style="font-size: 12px; font-weight: 500; color: #475569;" title="Sync customer statuses with Mikrotik router">
                     <i class="bi bi-arrow-repeat text-primary" id="syncRouterIcon"></i> <span id="syncRouterText">Sync Router</span>
                 </button>
+                <?php if (has_permission('customer_edit') || has_permission('customer_add')): ?>
+                <button type="button" id="syncPortalToRouterBtn" data-ajax-url="../ajax/sync_portal_to_router.php" class="btn btn-sm btn-white border-slate-200 shadow-sm d-flex align-items-center gap-1" style="font-size: 12px; font-weight: 500; color: #047857;" title="Create missing portal PPPoE customers on Mikrotik router">
+                    <i class="bi bi-cloud-upload text-success" id="syncPortalRouterIcon"></i> <span id="syncPortalRouterText">Portal to Router</span>
+                </button>
+                <?php endif; ?>
                 <button class="btn btn-sm btn-white border-slate-200 shadow-sm d-flex align-items-center gap-1" type="button" data-bs-toggle="offcanvas" data-bs-target="#filterOffcanvas" style="font-size: 12px; font-weight: 500; color: #475569;">
                     <i class="bi bi-funnel"></i> Filter
                 </button>

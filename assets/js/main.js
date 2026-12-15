@@ -661,3 +661,321 @@ window.BillsoftInactive = (function() {
         bindMoveToDisconnected: bindMoveToDisconnected
     };
 })();
+
+// Shared Preview + Execute + Result Modal for "Portal to Router" across all customer.php pages
+(function() {
+    function escStr(s) {
+        return String(s == null ? '' : s)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
+
+    function ensureSyncModal() {
+        if ($('#portalToRouterModal').length) return;
+        var modalHtml = ''
+            + '<div class="modal fade" id="portalToRouterModal" tabindex="-1" aria-hidden="true">'
+            + '  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">'
+            + '    <div class="modal-content border-0 shadow-lg rounded-4">'
+            + '      <div class="modal-header border-bottom border-slate-100 py-3 px-4">'
+            + '        <div class="d-flex align-items-center gap-2">'
+            + '          <div class="bg-success bg-opacity-10 text-success rounded-circle d-flex align-items-center justify-content-center" style="width:34px;height:34px;"><i class="bi bi-cloud-upload-fill"></i></div>'
+            + '          <div>'
+            + '            <h6 class="modal-title fw-bold text-slate-800 mb-0" id="ptrModalTitle">Portal to Router Sync</h6>'
+            + '            <small class="text-slate-500" id="ptrModalSubtitle" style="font-size:11px;">Preview missing PPPoE users before creating on MikroTik</small>'
+            + '          </div>'
+            + '        </div>'
+            + '        <button type="button" class="btn-close shadow-none" data-bs-dismiss="modal" aria-label="Close"></button>'
+            + '      </div>'
+            + '      <div class="modal-body p-3 px-4" id="ptrModalBody"></div>'
+            + '      <div class="modal-footer border-top border-slate-100 py-2.5 px-4" id="ptrModalFooter"></div>'
+            + '    </div>'
+            + '  </div>'
+            + '</div>';
+        $('body').append(modalHtml);
+    }
+
+    var ptrState = {
+        ajaxUrl: 'ajax/sync_portal_to_router.php',
+        missingUsers: [],
+        selectedIds: new Set(),
+        resultItems: []
+    };
+
+    function renderPreviewView(res) {
+        ptrState.missingUsers = res.missing_users || [];
+        ptrState.selectedIds = new Set(ptrState.missingUsers.map(function(u) { return u.id; }));
+
+        var routerNames = [];
+        ptrState.missingUsers.forEach(function(u) {
+            if (u.router_name && routerNames.indexOf(u.router_name) === -1) routerNames.push(u.router_name);
+        });
+
+        $('#ptrModalTitle').text('Preview: Missing PPPoE Users on Router');
+        $('#ptrModalSubtitle').text('Review customers that will be created on MikroTik');
+
+        var warnBanner = '';
+        if (res.failed_routers && res.failed_routers.length > 0) {
+            warnBanner = '<div class="alert alert-warning py-2 px-3 mb-2" style="font-size:11.5px;"><i class="bi bi-exclamation-triangle me-1"></i>Unreachable router(s) skipped: <strong>' + escStr(res.failed_routers.join(', ')) + '</strong></div>';
+        }
+
+        if (ptrState.missingUsers.length === 0) {
+            $('#ptrModalBody').html(
+                warnBanner +
+                '<div class="text-center py-4">'
+                + '<i class="bi bi-check-circle-fill text-success fs-1 d-block mb-2"></i>'
+                + '<h6 class="fw-bold text-slate-800 mb-1">All Portal Users Exist on Router</h6>'
+                + '<p class="text-slate-500 mb-0" style="font-size:12.5px;">Checked <strong>' + (res.already_on_router || 0) + '</strong> customer(s) across <strong>' + (res.connected_routers || 0) + '</strong> connected router(s).</p>'
+                + '</div>'
+            );
+            $('#ptrModalFooter').html('<button type="button" class="btn btn-sm btn-secondary px-4 rounded-3" data-bs-dismiss="modal">Close</button>');
+            return;
+        }
+
+        var routerOpts = '<option value="">All Routers</option>' + routerNames.map(function(rn) {
+            return '<option value="' + escStr(rn) + '">' + escStr(rn) + '</option>';
+        }).join('');
+
+        var bodyHtml = warnBanner
+            + '<div class="row g-2 mb-2">'
+            + '  <div class="col-4"><div class="p-2 px-3 rounded-3 border bg-warning bg-opacity-10 border-warning border-opacity-25"><div class="text-slate-500 fw-bold" style="font-size:10px;text-transform:uppercase;">Will Be Added</div><div class="fw-bold text-warning-emphasis fs-5" id="ptrMissingTotal">' + ptrState.missingUsers.length + '</div></div></div>'
+            + '  <div class="col-4"><div class="p-2 px-3 rounded-3 border bg-info bg-opacity-10 border-info border-opacity-25"><div class="text-slate-500 fw-bold" style="font-size:10px;text-transform:uppercase;">Already on Router</div><div class="fw-bold text-info-emphasis fs-5">' + (res.already_on_router || 0) + '</div></div></div>'
+            + '  <div class="col-4"><div class="p-2 px-3 rounded-3 border bg-light border-slate-200"><div class="text-slate-500 fw-bold" style="font-size:10px;text-transform:uppercase;">Selected to Create</div><div class="fw-bold text-success fs-5" id="ptrSelectedCount">' + ptrState.selectedIds.size + '</div></div></div>'
+            + '</div>'
+            + '<div class="d-flex flex-wrap gap-2 mb-2 align-items-center">'
+            + '  <input type="text" id="ptrPreviewSearch" class="form-control form-control-sm shadow-none border-slate-200 flex-grow-1" style="max-width:280px;" placeholder="Search username, name, phone...">'
+            + '  <select id="ptrPreviewRouterFilter" class="form-select form-select-sm shadow-none border-slate-200" style="width:auto;">' + routerOpts + '</select>'
+            + '</div>'
+            + '<div class="table-responsive border rounded-3" style="max-height:320px;overflow-y:auto;">'
+            + '  <table class="table table-sm table-hover align-middle mb-0" style="font-size:12px;">'
+            + '    <thead class="table-light sticky-top"><tr>'
+            + '      <th style="width:34px;padding-left:10px;"><input type="checkbox" class="form-check-input shadow-none" id="ptrSelectAllChk" checked></th>'
+            + '      <th>#</th><th>Username</th><th>Customer Name</th><th>Router</th><th>Profile</th><th>Router State</th>'
+            + '    </tr></thead>'
+            + '    <tbody id="ptrPreviewTbody"></tbody>'
+            + '  </table>'
+            + '</div>';
+
+        $('#ptrModalBody').html(bodyHtml);
+        $('#ptrModalFooter').html(
+            '<button type="button" class="btn btn-sm btn-light border px-3 rounded-3" data-bs-dismiss="modal">Cancel</button>'
+            + '<button type="button" id="ptrExecuteCreateBtn" class="btn btn-sm btn-success fw-semibold px-4 rounded-3"><i class="bi bi-plus-circle me-1"></i>Create <span id="ptrExecBtnCount">' + ptrState.selectedIds.size + '</span> User(s) on MikroTik</button>'
+        );
+
+        renderPreviewRows();
+    }
+
+    function getFilteredPreviewRows() {
+        var q = $.trim($('#ptrPreviewSearch').val() || '').toLowerCase();
+        var rf = $('#ptrPreviewRouterFilter').val() || '';
+        return ptrState.missingUsers.filter(function(u) {
+            if (rf && u.router_name !== rf) return false;
+            if (!q) return true;
+            return (u.username || '').toLowerCase().indexOf(q) !== -1
+                || (u.name || '').toLowerCase().indexOf(q) !== -1
+                || (u.phone || '').toLowerCase().indexOf(q) !== -1
+                || (u.router_name || '').toLowerCase().indexOf(q) !== -1;
+        });
+    }
+
+    function renderPreviewRows() {
+        var rows = getFilteredPreviewRows();
+        var html = rows.map(function(u, idx) {
+            var checked = ptrState.selectedIds.has(u.id) ? 'checked' : '';
+            var stBadge = u.disabled
+                ? '<span class="badge bg-danger bg-opacity-10 text-danger" style="font-size:10px;">Disabled</span>'
+                : '<span class="badge bg-success bg-opacity-10 text-success" style="font-size:10px;">Enabled</span>';
+            return '<tr>'
+                + '<td style="padding-left:10px;"><input type="checkbox" class="form-check-input shadow-none ptr-row-chk" value="' + u.id + '" ' + checked + '></td>'
+                + '<td class="text-slate-400">' + (idx + 1) + '</td>'
+                + '<td class="fw-bold text-slate-800 font-monospace">' + escStr(u.username) + '</td>'
+                + '<td>' + escStr(u.name) + '</td>'
+                + '<td><span class="badge bg-light text-dark border">' + escStr(u.router_name) + '</span></td>'
+                + '<td>' + escStr(u.profile) + '</td>'
+                + '<td>' + stBadge + '</td>'
+                + '</tr>';
+        }).join('');
+        $('#ptrPreviewTbody').html(html || '<tr><td colspan="7" class="text-center text-muted py-3">No matching rows</td></tr>');
+        var allMatch = rows.length > 0 && rows.every(function(u) { return ptrState.selectedIds.has(u.id); });
+        $('#ptrSelectAllChk').prop('checked', allMatch);
+        syncPtrCount();
+    }
+
+    function syncPtrCount() {
+        var cnt = ptrState.selectedIds.size;
+        $('#ptrSelectedCount, #ptrExecBtnCount').text(cnt);
+        $('#ptrExecuteCreateBtn').prop('disabled', cnt === 0);
+    }
+
+    function renderResultView(execRes) {
+        var created = execRes.created_users || [];
+        var failed = execRes.failed_users || [];
+        var combined = [];
+        created.forEach(function(u) {
+            combined.push({ username: u.username, name: u.name, router_name: u.router_name, profile: u.profile, disabled: u.disabled, ok: true, detail: 'Created on MikroTik' });
+        });
+        failed.forEach(function(u) {
+            combined.push({ username: u.username, name: u.name, router_name: u.router_name, profile: '-', disabled: false, ok: false, detail: u.reason || 'Failed' });
+        });
+        ptrState.resultItems = combined;
+
+        $('#ptrModalTitle').text('Portal to Router Sync Result');
+        $('#ptrModalSubtitle').text(execRes.message || 'MikroTik creation report');
+
+        var bodyHtml = ''
+            + '<div class="row g-2 mb-3">'
+            + '  <div class="col-4"><div class="p-2 px-3 rounded-3 border bg-success bg-opacity-10 border-success border-opacity-25"><div class="text-slate-500 fw-bold" style="font-size:10px;text-transform:uppercase;">Created</div><div class="fw-bold text-success fs-5">' + (execRes.created_count || created.length) + '</div></div></div>'
+            + '  <div class="col-4"><div class="p-2 px-3 rounded-3 border bg-info bg-opacity-10 border-info border-opacity-25"><div class="text-slate-500 fw-bold" style="font-size:10px;text-transform:uppercase;">Already Existed</div><div class="fw-bold text-info-emphasis fs-5">' + (execRes.already_on_router || 0) + '</div></div></div>'
+            + '  <div class="col-4"><div class="p-2 px-3 rounded-3 border bg-danger bg-opacity-10 border-danger border-opacity-25"><div class="text-slate-500 fw-bold" style="font-size:10px;text-transform:uppercase;">Failed</div><div class="fw-bold text-danger fs-5">' + (execRes.failed_count || failed.length) + '</div></div></div>'
+            + '</div>'
+            + '<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">'
+            + '  <div class="btn-group btn-group-sm" role="group">'
+            + '    <button type="button" class="btn btn-outline-secondary active ptr-res-filter" data-rf="all">All (' + combined.length + ')</button>'
+            + '    <button type="button" class="btn btn-outline-success ptr-res-filter" data-rf="created">Created (' + created.length + ')</button>'
+            + '    <button type="button" class="btn btn-outline-danger ptr-res-filter" data-rf="failed">Failed (' + failed.length + ')</button>'
+            + '  </div>'
+            + '  <input type="text" id="ptrResultSearch" class="form-control form-control-sm shadow-none border-slate-200" style="max-width:220px;" placeholder="Search results...">'
+            + '</div>'
+            + '<div class="table-responsive border rounded-3" style="max-height:320px;overflow-y:auto;">'
+            + '  <table class="table table-sm align-middle mb-0" style="font-size:12px;">'
+            + '    <thead class="table-light sticky-top"><tr><th>#</th><th>Username</th><th>Customer Name</th><th>Router</th><th>Result</th></tr></thead>'
+            + '    <tbody id="ptrResultTbody"></tbody>'
+            + '  </table>'
+            + '</div>';
+
+        $('#ptrModalBody').html(bodyHtml);
+        $('#ptrModalFooter').html('<button type="button" class="btn btn-sm btn-primary px-4 rounded-3" data-bs-dismiss="modal">Done</button>');
+        renderResultRows('all');
+    }
+
+    function renderResultRows(filterType) {
+        var q = $.trim($('#ptrResultSearch').val() || '').toLowerCase();
+        var items = ptrState.resultItems.filter(function(r) {
+            if (filterType === 'created' && !r.ok) return false;
+            if (filterType === 'failed' && r.ok) return false;
+            if (!q) return true;
+            return (r.username || '').toLowerCase().indexOf(q) !== -1
+                || (r.name || '').toLowerCase().indexOf(q) !== -1
+                || (r.router_name || '').toLowerCase().indexOf(q) !== -1
+                || (r.detail || '').toLowerCase().indexOf(q) !== -1;
+        });
+
+        var html = items.map(function(r, idx) {
+            var badge = r.ok
+                ? '<span class="badge bg-success bg-opacity-10 text-success"><i class="bi bi-check-circle me-1"></i>Created (' + (r.disabled ? 'Disabled' : 'Enabled') + ')</span>'
+                : '<span class="badge bg-danger bg-opacity-10 text-danger"><i class="bi bi-x-circle me-1"></i>' + escStr(r.detail) + '</span>';
+            return '<tr>'
+                + '<td class="text-slate-400">' + (idx + 1) + '</td>'
+                + '<td class="fw-bold text-slate-800 font-monospace">' + escStr(r.username) + '</td>'
+                + '<td>' + escStr(r.name) + '</td>'
+                + '<td><span class="badge bg-light text-dark border">' + escStr(r.router_name) + '</span></td>'
+                + '<td>' + badge + '</td>'
+                + '</tr>';
+        }).join('');
+        $('#ptrResultTbody').html(html || '<tr><td colspan="5" class="text-center text-muted py-3">No matching result records</td></tr>');
+    }
+
+    $(document).on('input', '#ptrPreviewSearch', renderPreviewRows);
+    $(document).on('change', '#ptrPreviewRouterFilter', renderPreviewRows);
+    $(document).on('change', '#ptrSelectAllChk', function() {
+        var chk = $(this).is(':checked');
+        getFilteredPreviewRows().forEach(function(u) {
+            if (chk) ptrState.selectedIds.add(u.id);
+            else ptrState.selectedIds.delete(u.id);
+        });
+        renderPreviewRows();
+    });
+    $(document).on('change', '.ptr-row-chk', function() {
+        var id = parseInt($(this).val(), 10);
+        if ($(this).is(':checked')) ptrState.selectedIds.add(id);
+        else ptrState.selectedIds.delete(id);
+        syncPtrCount();
+    });
+    $(document).on('click', '.ptr-res-filter', function() {
+        $('.ptr-res-filter').removeClass('active');
+        $(this).addClass('active');
+        renderResultRows($(this).data('rf'));
+    });
+    $(document).on('input', '#ptrResultSearch', function() {
+        var activeRf = $('.ptr-res-filter.active').data('rf') || 'all';
+        renderResultRows(activeRf);
+    });
+
+    $(document).on('click', '#ptrExecuteCreateBtn', function() {
+        var idsArr = Array.from(ptrState.selectedIds);
+        if (idsArr.length === 0) return;
+
+        $('#ptrExecuteCreateBtn').prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-1"></span>Creating on MikroTik...');
+        $('#ptrModalBody').html(
+            '<div class="text-center py-5">'
+            + '<div class="spinner-border text-success mb-3" role="status"></div>'
+            + '<h6 class="fw-bold text-slate-800">Creating ' + idsArr.length + ' PPPoE User(s) on MikroTik...</h6>'
+            + '<p class="text-slate-500 mb-0" style="font-size:12px;">Please wait until the router API finishes.</p>'
+            + '</div>'
+        );
+
+        $.ajax({
+            url: ptrState.ajaxUrl,
+            type: 'POST',
+            dataType: 'json',
+            timeout: 180000,
+            data: { mode: 'execute', customer_ids: idsArr.join(',') },
+            success: function(execRes) {
+                if (execRes) {
+                    renderResultView(execRes);
+                    if ($.fn.DataTable && $.fn.DataTable.isDataTable('#customerTable')) {
+                        $('#customerTable').DataTable().ajax.reload(null, false);
+                    }
+                } else {
+                    $('#ptrModalBody').html('<div class="alert alert-danger mb-0">Unexpected server response.</div>');
+                    $('#ptrModalFooter').html('<button type="button" class="btn btn-sm btn-secondary px-4" data-bs-dismiss="modal">Close</button>');
+                }
+            },
+            error: function() {
+                $('#ptrModalBody').html('<div class="alert alert-danger mb-0">Network error while creating users on MikroTik.</div>');
+                $('#ptrModalFooter').html('<button type="button" class="btn btn-sm btn-secondary px-4" data-bs-dismiss="modal">Close</button>');
+            }
+        });
+    });
+
+    $(document).on('click', '#syncPortalToRouterBtn', function() {
+        var $btn = $(this);
+        var $icon = $btn.find('#syncPortalRouterIcon');
+        var $text = $btn.find('#syncPortalRouterText');
+        ptrState.ajaxUrl = $btn.data('ajax-url') || 'ajax/sync_portal_to_router.php';
+
+        function resetBtn() {
+            $btn.prop('disabled', false);
+            $icon.removeClass('spinner-border spinner-border-sm').addClass('bi-cloud-upload');
+            $text.text('Portal to Router');
+        }
+
+        $btn.prop('disabled', true);
+        $icon.removeClass('bi-cloud-upload').addClass('spinner-border spinner-border-sm');
+        $text.text('Checking...');
+
+        $.ajax({
+            url: ptrState.ajaxUrl,
+            type: 'POST',
+            dataType: 'json',
+            data: { mode: 'preview' },
+            success: function(res) {
+                resetBtn();
+                if (!res || res.status !== 'success') {
+                    if (typeof showToast === 'function') showToast('error', (res && res.message) || 'Failed to check router users.');
+                    else alert((res && res.message) || 'Failed to check router users.');
+                    return;
+                }
+                ensureSyncModal();
+                renderPreviewView(res);
+                $('#portalToRouterModal').modal('show');
+            },
+            error: function() {
+                resetBtn();
+                if (typeof showToast === 'function') showToast('error', 'Network error while checking router.');
+                else alert('Network error while checking router.');
+            }
+        });
+    });
+})();
