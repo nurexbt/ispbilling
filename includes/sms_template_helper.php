@@ -91,6 +91,7 @@ if (!function_exists('sms_build_customer_vars')) {
             'phone'          => sms_clean_msisdn($row['phone'] ?? ''),
             'raw_phone'      => (string)($row['phone'] ?? ''),
             'area_name'      => (string)($row['area_name'] ?? ''),
+            'subarea_name'   => (string)($row['subarea_name'] ?? ''),
             'billing_date'   => $billingDate,
             'expire_date'    => $billingDate !== '' ? date('d M Y', strtotime($billingDate)) : 'N/A',
             'days_remaining' => $daysRemaining,

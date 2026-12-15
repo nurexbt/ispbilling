@@ -233,19 +233,25 @@ if ($gw_res && ($gw_row = $gw_res->fetch_assoc())) {
                             <!-- General Notice Filter Card -->
                             <div id="generalNoticeFilters" class="p-3 rounded-3 border border-slate-200 bg-slate-50 mb-2 d-none">
                                 <div class="row g-2">
-                                    <div class="col-6">
+                                    <div class="col-4">
                                         <label class="form-label text-slate-600 fw-semibold mb-1" style="font-size: 11px;">Customer Group</label>
                                         <select id="noticeStatusFilter" class="form-select form-select-sm shadow-none border-slate-200" style="font-size: 12px;">
-                                            <option value="active">All Active Customers</option>
-                                            <option value="all">All Customers (Incl. Inactive)</option>
-                                            <option value="unpaid">Unpaid Customers Only</option>
-                                            <option value="paid">Paid Customers Only</option>
+                                            <option value="active">All Active</option>
+                                            <option value="all">All (Incl. Inactive)</option>
+                                            <option value="unpaid">Unpaid Only</option>
+                                            <option value="paid">Paid Only</option>
                                         </select>
                                     </div>
-                                    <div class="col-6">
+                                    <div class="col-4">
                                         <label class="form-label text-slate-600 fw-semibold mb-1" style="font-size: 11px;">Filter Area</label>
                                         <select id="noticeAreaFilter" class="form-select form-select-sm shadow-none border-slate-200" style="font-size: 12px;">
                                             <option value="0">All Areas</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-4">
+                                        <label class="form-label text-slate-600 fw-semibold mb-1" style="font-size: 11px;">Filter Subarea</label>
+                                        <select id="noticeSubareaFilter" class="form-select form-select-sm shadow-none border-slate-200" style="font-size: 12px;">
+                                            <option value="0">All Subareas</option>
                                         </select>
                                     </div>
                                 </div>
@@ -429,6 +435,7 @@ document.addEventListener('DOMContentLoaded', function() {
     var currentBulkMode = 'billing_reminder';
     var currentExpireDay = '0';
     var areasLoaded = false;
+    var allSubareas = [];
 
     function escHtml(str) {
         return String(str == null ? '' : str)
@@ -470,7 +477,8 @@ document.addEventListener('DOMContentLoaded', function() {
             return (c.username || '').toLowerCase().indexOf(q) !== -1 ||
                    (c.name || '').toLowerCase().indexOf(q) !== -1 ||
                    (c.phone || '').toLowerCase().indexOf(q) !== -1 ||
-                   (c.area_name || '').toLowerCase().indexOf(q) !== -1;
+                   (c.area_name || '').toLowerCase().indexOf(q) !== -1 ||
+                   (c.subarea_name || '').toLowerCase().indexOf(q) !== -1;
         });
 
         var $body = $('#smsCustomerListBody');
@@ -491,8 +499,12 @@ document.addEventListener('DOMContentLoaded', function() {
                               + '<span class="badge ' + dayCls + '" style="font-size:9.5px;">' + escHtml(c.days_text || c.expire_date) + '</span>'
                               + '</div>';
                 } else {
+                    var locLabel = c.area_name || '';
+                    if (c.subarea_name) {
+                        locLabel = locLabel ? (locLabel + ' > ' + c.subarea_name) : c.subarea_name;
+                    }
                     rightMeta = '<div class="text-end flex-shrink-0">'
-                              + (c.area_name ? '<span class="badge bg-light text-slate-600 border" style="font-size:9.5px;">' + escHtml(c.area_name) + '</span>' : '')
+                              + (locLabel ? '<span class="badge bg-light text-slate-600 border" style="font-size:9.5px;">' + escHtml(locLabel) + '</span>' : '')
                               + '</div>';
                 }
 
@@ -579,7 +591,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 expire_date_to: $('#smsExpireDateTo').val() || '',
                 unpaid_only: $('#smsUnpaidOnlyChk').is(':checked') ? '1' : '0',
                 status_filter: $('#noticeStatusFilter').val() || 'active',
-                area_id: $('#noticeAreaFilter').val() || '0'
+                area_id: $('#noticeAreaFilter').val() || '0',
+                subarea_id: $('#noticeSubareaFilter').val() || '0'
             },
             success: function(res) {
                 if (res && res.status === 'success') {
@@ -597,6 +610,8 @@ document.addEventListener('DOMContentLoaded', function() {
                         res.areas.forEach(function(a) {
                             $areaSel.append('<option value="' + a.id + '">' + escHtml(a.area_name) + '</option>');
                         });
+                        allSubareas = Array.isArray(res.subareas) ? res.subareas : [];
+                        populateNoticeSubareas();
                         areasLoaded = true;
                     }
                     renderSmsCustomerList();
@@ -753,7 +768,27 @@ document.addEventListener('DOMContentLoaded', function() {
         loadSmsCustomers();
     });
 
-    $('#smsUnpaidOnlyChk, #noticeStatusFilter, #noticeAreaFilter').on('change', function() {
+    function populateNoticeSubareas() {
+        var selectedAreaId = parseInt($('#noticeAreaFilter').val() || '0', 10);
+        var $subSel = $('#noticeSubareaFilter');
+        var prevSubId = parseInt($subSel.val() || '0', 10);
+        $subSel.html('<option value="0">All Subareas</option>');
+        var validPrev = false;
+        allSubareas.forEach(function(s) {
+            if (selectedAreaId === 0 || s.area_id === selectedAreaId) {
+                $subSel.append('<option value="' + s.id + '">' + escHtml(s.subarea_name) + '</option>');
+                if (s.id === prevSubId) validPrev = true;
+            }
+        });
+        $subSel.val(validPrev ? String(prevSubId) : '0');
+    }
+
+    $('#noticeAreaFilter').on('change', function() {
+        populateNoticeSubareas();
+        loadSmsCustomers();
+    });
+
+    $('#smsUnpaidOnlyChk, #noticeStatusFilter, #noticeSubareaFilter').on('change', function() {
         loadSmsCustomers();
     });
 
@@ -769,7 +804,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 (c.username || '').toLowerCase().indexOf(q) !== -1 ||
                 (c.name || '').toLowerCase().indexOf(q) !== -1 ||
                 (c.phone || '').toLowerCase().indexOf(q) !== -1 ||
-                (c.area_name || '').toLowerCase().indexOf(q) !== -1;
+                (c.area_name || '').toLowerCase().indexOf(q) !== -1 ||
+                (c.subarea_name || '').toLowerCase().indexOf(q) !== -1;
             if (match) {
                 if (checked) smsSelectedIds.add(c.id);
                 else smsSelectedIds.delete(c.id);

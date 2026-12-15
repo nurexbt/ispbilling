@@ -17,6 +17,7 @@ $expireDateTo   = trim($_REQUEST['expire_date_to'] ?? '');
 $unpaidOnly     = ($_REQUEST['unpaid_only'] ?? '1') === '1';
 $statusFilter   = trim($_REQUEST['status_filter'] ?? 'active');
 $areaId         = intval($_REQUEST['area_id'] ?? 0);
+$subareaId      = intval($_REQUEST['subarea_id'] ?? 0);
 
 if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $expireDateFrom)) {
     $expireDateFrom = '';
@@ -27,7 +28,7 @@ if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $expireDateTo)) {
 
 $companyName = sms_get_company_name($conn);
 
-// Fetch areas for General Notice dropdown
+// Fetch areas & subareas for General Notice dropdowns
 $areas = [];
 $areaRes = @$conn->query("SELECT id, area_name FROM area_tbl ORDER BY area_name ASC");
 if ($areaRes) {
@@ -35,6 +36,18 @@ if ($areaRes) {
         $areas[] = [
             'id'        => intval($ar['id']),
             'area_name' => (string)$ar['area_name']
+        ];
+    }
+}
+
+$subareas = [];
+$subRes = @$conn->query("SELECT s.id, s.area_id, s.subarea_name FROM subarea_tbl s ORDER BY s.subarea_name ASC");
+if ($subRes) {
+    while ($sr = $subRes->fetch_assoc()) {
+        $subareas[] = [
+            'id'           => intval($sr['id']),
+            'area_id'      => intval($sr['area_id']),
+            'subarea_name' => (string)$sr['subarea_name']
         ];
     }
 }
@@ -113,10 +126,13 @@ if ($mode === 'billing_reminder') {
 
     $whereSql = implode(' AND ', $reminderWhere);
     $sql = "SELECT c.id, c.username, c.name, c.phone, c.billing_date, c.previous_due, c.advance_payment,
-                   c.status, c.pppoe_status, COALESCE(a.area_name, '') AS area_name,
+                   c.status, c.pppoe_status,
+                   COALESCE(a.area_name, '') AS area_name,
+                   COALESCE(s.subarea_name, '') AS subarea_name,
                    DATEDIFF(c.billing_date, CURDATE()) AS days_remaining
             FROM customer_tbl c
             LEFT JOIN area_tbl a ON c.area_id = a.id
+            LEFT JOIN subarea_tbl s ON c.subarea_id = s.id
             WHERE $whereSql
             ORDER BY c.billing_date ASC, c.username ASC";
 
@@ -147,13 +163,21 @@ if ($mode === 'billing_reminder') {
         $params[] = $areaId;
         $types .= 'i';
     }
+    if ($subareaId > 0) {
+        $noticeWhere[] = "c.subarea_id = ?";
+        $params[] = $subareaId;
+        $types .= 'i';
+    }
 
     $whereSql = implode(' AND ', $noticeWhere);
     $sql = "SELECT c.id, c.username, c.name, c.phone, c.billing_date, c.previous_due, c.advance_payment,
-                   c.status, c.pppoe_status, COALESCE(a.area_name, '') AS area_name,
+                   c.status, c.pppoe_status,
+                   COALESCE(a.area_name, '') AS area_name,
+                   COALESCE(s.subarea_name, '') AS subarea_name,
                    DATEDIFF(c.billing_date, CURDATE()) AS days_remaining
             FROM customer_tbl c
             LEFT JOIN area_tbl a ON c.area_id = a.id
+            LEFT JOIN subarea_tbl s ON c.subarea_id = s.id
             WHERE $whereSql
             ORDER BY c.username ASC";
 
@@ -185,6 +209,7 @@ echo json_encode([
     'company_name' => $companyName,
     'day_counts'   => $dayCounts,
     'areas'        => $areas,
+    'subareas'     => $subareas,
     'total'        => count($customers),
     'customers'    => $customers
 ]);
