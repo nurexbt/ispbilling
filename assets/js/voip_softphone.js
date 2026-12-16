@@ -272,17 +272,30 @@
             var cleaned = cleanDialTarget(phone);
             if (!cleaned || cleaned.length < 6) {
                 showMatchedCustomer(null);
+                if ($incomingBanner.is(':visible')) {
+                    $incSubLabel.text(cleaned ? ('Extension ' + cleaned) : 'Incoming Call');
+                }
                 return;
             }
             $.getJSON(apiUrl, { action: 'lookup_customer', phone: cleaned }, function (res) {
                 if (res && res.status === 'success') {
                     showMatchedCustomer(res.customer || null);
-                    if (res.customer && $incomingBanner.is(':visible')) {
-                        $incSubLabel.text(res.customer.username + ' • ' + res.customer.name + (res.customer.due_balance > 0 ? ' (Due ৳' + res.customer.due_balance + ')' : ''));
+                    if ($incomingBanner.is(':visible')) {
+                        if (res.customer) {
+                            $incSubLabel.text(res.customer.username + ' • ' + res.customer.name + (res.customer.due_balance > 0 ? ' (Due ৳' + res.customer.due_balance + ')' : ''));
+                        } else {
+                            $incSubLabel.text('External Caller • ' + cleaned);
+                        }
                     }
                     if (res.customer && callMeta && !callMeta.customerId) {
                         callMeta.customerId = res.customer.id;
                     }
+                } else if ($incomingBanner.is(':visible')) {
+                    $incSubLabel.text('Incoming Call');
+                }
+            }).fail(function () {
+                if ($incomingBanner.is(':visible')) {
+                    $incSubLabel.text('Incoming Call');
                 }
             });
         }
@@ -381,9 +394,13 @@
 
             $callRemoteLabel.text(remoteNum);
             $callStateLabel.text(direction === 'incoming' ? 'Incoming Call...' : 'Dialing...');
-            $callPanel.removeClass('d-none');
-            $btnCall.addClass('d-none');
-            $btnHangup.removeClass('d-none');
+            if (direction === 'outgoing') {
+                $callPanel.removeClass('d-none');
+                $btnCall.addClass('d-none');
+                $btnHangup.removeClass('d-none');
+            } else {
+                $btnCall.addClass('d-none');
+            }
 
             // Sanitize WebRTC SDP for Asterisk / Issabel compatibility & inspect remote answer SDP
             var lastRemoteSdpIssue = '';
@@ -433,6 +450,9 @@
             session.on('accepted', function () {
                 stopRingtone();
                 $incomingBanner.addClass('d-none');
+                $callPanel.removeClass('d-none');
+                $btnCall.addClass('d-none');
+                $btnHangup.removeClass('d-none');
                 $callStateLabel.text('Connected');
                 callMeta.answeredAt = new Date();
                 startCallTimer();
@@ -442,6 +462,9 @@
             session.on('confirmed', function () {
                 stopRingtone();
                 $incomingBanner.addClass('d-none');
+                $callPanel.removeClass('d-none');
+                $btnCall.addClass('d-none');
+                $btnHangup.removeClass('d-none');
                 $callStateLabel.text('In Call');
                 if (!callMeta.answeredAt) {
                     callMeta.answeredAt = new Date();

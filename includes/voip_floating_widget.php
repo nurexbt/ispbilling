@@ -40,20 +40,23 @@ if (isset($conn) && $conn instanceof mysqli) {
 }
 #voipDockPill {
     border-radius: 999px;
-    padding: 8px 15px;
-    background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+    padding: 9px 17px;
+    background: linear-gradient(135deg, #0f172a 0%, #1e293b 65%, #0f3a60 100%);
     color: #fff;
-    border: 1px solid rgba(255,255,255,0.16);
-    box-shadow: 0 10px 25px rgba(15, 23, 42, 0.28);
+    border: 1px solid rgba(255,255,255,0.18);
+    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.32);
     cursor: pointer;
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: 9px;
     font-size: 12.5px;
     font-weight: 600;
-    transition: transform 0.15s ease;
+    transition: transform 0.18s ease, box-shadow 0.18s ease;
 }
-#voipDockPill:hover { transform: translateY(-2px); }
+#voipDockPill:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 16px 32px rgba(15, 23, 42, 0.38);
+}
 #voipDockDot {
     width: 8px;
     height: 8px;
@@ -61,43 +64,44 @@ if (isset($conn) && $conn instanceof mysqli) {
     background: #94a3b8;
     display: inline-block;
 }
-#voipDockDot.online { background: #22c55e; box-shadow: 0 0 0 3px rgba(34,197,94,0.28); }
+#voipDockDot.online { background: #22c55e; box-shadow: 0 0 0 3px rgba(34,197,94,0.3); }
 #voipDockDot.connecting { background: #f59e0b; }
 #voipDockDot.error { background: #ef4444; }
 #voipFloatingPanel {
-    width: 336px;
+    width: 356px;
     max-width: calc(100vw - 24px);
-    max-height: calc(100vh - 82px);
-    border-radius: 16px;
-    box-shadow: 0 20px 48px rgba(15, 23, 42, 0.3);
+    max-height: calc(100vh - 80px);
+    border-radius: 20px;
+    box-shadow: 0 24px 56px rgba(15, 23, 42, 0.34), 0 0 0 1px rgba(148, 163, 184, 0.22);
     background: #fff;
-    border: 1px solid #e2e8f0;
     overflow: hidden;
     display: flex;
     flex-direction: column;
 }
 #voipFloatingDragBar {
-    background: #0f172a;
+    background: linear-gradient(90deg, #0b1220 0%, #162033 100%);
     color: #cbd5e1;
-    padding: 5px 12px;
+    padding: 7px 14px;
     font-size: 11px;
+    font-weight: 500;
     display: flex;
     align-items: center;
     justify-content: space-between;
     cursor: move;
     user-select: none;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
 }
 #voipFloatingBody {
     overflow-y: auto;
-    max-height: calc(100vh - 120px);
+    max-height: calc(100vh - 118px);
 }
 #voipFloatingBody .dashboard-card {
     border-radius: 0 !important;
     box-shadow: none !important;
 }
 #voipFloatingBody .voip-key {
-    padding-top: 5px !important;
-    padding-bottom: 5px !important;
+    padding-top: 7px !important;
+    padding-bottom: 7px !important;
 }
 </style>
 
@@ -112,13 +116,13 @@ if (isset($conn) && $conn instanceof mysqli) {
     <!-- Expanded Always-On-Top Built-In Softphone Popup -->
     <div id="voipFloatingPanel" class="d-none">
         <div id="voipFloatingDragBar">
-            <span><i class="bi bi-grip-horizontal me-1"></i>Always-On-Top Phone</span>
+            <span class="d-inline-flex align-items-center gap-1.5 text-white-50"><i class="bi bi-grip-horizontal"></i><span>Softphone</span></span>
             <div class="d-flex align-items-center gap-2">
-                <a href="<?= htmlspecialchars($voip_portal_link) ?>" class="text-info text-decoration-none" title="Full Softphone &amp; Call History" style="font-size: 10.5px;">
+                <a href="<?= htmlspecialchars($voip_portal_link) ?>" class="badge bg-white bg-opacity-10 text-info text-decoration-none px-2 py-1 rounded-pill" title="Full Softphone &amp; Call History" style="font-size: 10px; font-weight: 600;">
                     <i class="bi bi-clock-history me-1"></i>History
                 </a>
-                <button type="button" id="voipFloatMinBtn" class="btn btn-sm p-0 text-white-50 border-0" title="Minimize to corner" style="line-height: 1;">
-                    <i class="bi bi-dash-lg"></i>
+                <button type="button" id="voipFloatMinBtn" class="btn btn-sm p-0 text-white-50 border-0 d-inline-flex align-items-center justify-content-center rounded-circle" title="Minimize to corner" style="width:20px;height:20px;background:rgba(255,255,255,0.08);line-height: 1;">
+                    <i class="bi bi-dash-lg" style="font-size:11px;"></i>
                 </button>
             </div>
         </div>
