@@ -89,8 +89,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // Insert into customer_tbl
     $client_note = $_POST['client_note'] ?? '';
     $email = $_POST['email'] ?? '';
-    $area_id = !empty($_POST['area_id']) ? $_POST['area_id'] : null;
-    $subarea_id = !empty($_POST['subarea_id']) ? $_POST['subarea_id'] : null;
+    $area_id = (!empty($_POST['area_id']) && intval($_POST['area_id']) > 0) ? intval($_POST['area_id']) : null;
+    $subarea_id = (!empty($_POST['subarea_id']) && intval($_POST['subarea_id']) > 0) ? intval($_POST['subarea_id']) : null;
+    if ($subarea_id !== null) {
+        $chkSub = $conn->prepare("SELECT id FROM subarea_tbl WHERE id = ? LIMIT 1");
+        if ($chkSub) {
+            $chkSub->bind_param("i", $subarea_id);
+            $chkSub->execute();
+            $subRes = $chkSub->get_result();
+            if (!$subRes || $subRes->num_rows === 0) {
+                $subarea_id = null;
+            }
+            $chkSub->close();
+        }
+    }
     $package_price = $_POST['package_price'] ?? 0;
     $connection_date = $_POST['connection_date'] ?? date('Y-m-d');
     $billing_date = $_POST['billing_date'] ?? date('Y-m-d');

@@ -5,7 +5,7 @@ require_once '../includes/auth.php';
 
 header('Content-Type: application/json');
 
-if (!has_permission('package_view')) { echo json_encode(['success' => false, 'message' => 'Access Denied', 'status' => 'error']); exit; }
+if (!isset($_SESSION['user_id'])) { echo json_encode(['success' => false, 'message' => 'Access Denied', 'status' => 'error']); exit; }
 
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {

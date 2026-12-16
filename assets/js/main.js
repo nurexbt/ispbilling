@@ -979,3 +979,97 @@ window.BillsoftInactive = (function() {
         });
     });
 })();
+
+/**
+ * Shared Edit Customer Modal AJAX Sync Helper
+ * Updates #editCustomerModal fields & #customerTable in-place without page reload.
+ */
+window.billsoftPopulateEditModal = function(data) {
+    if (!data) return;
+    $('#edit_customer_id').val(data.id);
+    $('#edit_name').val(data.name || '');
+    $('#edit_phone').val(data.phone || '');
+    $('#edit_email').val(data.email || '');
+    $('#edit_onu').val(data.onu_sn || '');
+
+    if ($('#activeAssignmentAlert').length) {
+        if (data.pending_onu_change) {
+            $('#activeAssignmentText').text('Assigned to ' + data.pending_onu_change.technician_name + ' (Pending)');
+            $('#activeAssignmentAlert').removeClass('d-none');
+            $('#btnToggleAssignOnu').html('<i class="bi bi-clock-history"></i> Reassign')
+                .removeClass('btn-outline-primary btn-outline-danger btn-outline-success')
+                .addClass('btn-outline-warning');
+        } else {
+            $('#activeAssignmentAlert').addClass('d-none');
+            $('#btnToggleAssignOnu').html('<i class="bi bi-person-gear"></i> Change ONU')
+                .removeClass('btn-outline-warning btn-outline-danger btn-outline-success')
+                .addClass('btn-outline-primary');
+        }
+    }
+
+    $('#edit_area').val(data.area_id || '');
+    if (data.area_id) {
+        window.pendingEditSubarea = data.subarea_id || '';
+        $('#edit_area').trigger('change');
+    } else {
+        $('#edit_subarea').html('<option value="">Select Sub Area...</option>');
+    }
+
+    $('#edit_address').val(data.address || '');
+    $('#edit_nid').val(data.nid_no || '');
+    $('#edit_router').val(data.router_id || '');
+    if (data.router_id) {
+        window.pendingEditPackage = data.package_id || '';
+        window.pendingEditPackagePrice = data.package_price || '';
+        $('#edit_router').trigger('change');
+    } else {
+        $('#edit_package').html('<option value="">Select Package...</option>');
+    }
+
+    $('#edit_username').val(data.username || '');
+    $('#edit_password').val(data.password || '');
+    $('#edit_discount').val(data.discount != null ? data.discount : 0);
+    $('#edit_package_price').val(data.package_price != null ? data.package_price : 0);
+    $('#edit_connection_date').val(data.connection_date || '');
+    $('#edit_billing_date').val(data.billing_date || '');
+    $('#edit_payment_cycle_date').val(data.payment_cycle_date || '');
+    $('#edit_client_note').val(data.note || '');
+    $('#edit_is_special').prop('checked', parseInt(data.is_special, 10) === 1);
+};
+
+window.billsoftAfterCustomerUpdate = function(res, ajaxBase) {
+    if (typeof showToast === 'function') {
+        showToast('success', (res && res.message) ? res.message : 'Customer updated successfully!');
+    }
+
+    // Refresh customer table row immediately without full page reload
+    if ($.fn.DataTable && $.fn.DataTable.isDataTable('#customerTable')) {
+        $('#customerTable').DataTable().ajax.reload(null, false);
+    }
+
+    // Populate modal with latest server data immediately
+    var applyData = function(d) {
+        if (!d) return;
+        window.billsoftPopulateEditModal(d);
+        var $hdrTitle = $('#editCustomerModal .modal-title');
+        if ($hdrTitle.length) {
+            $('#editModalSyncBadge').remove();
+            $hdrTitle.append('<span id="editModalSyncBadge" class="badge bg-success-subtle text-success border border-success-subtle ms-2" style="font-size:10.5px;font-weight:600;"><i class="bi bi-check-circle-fill me-1"></i>Updated</span>');
+            setTimeout(function() { $('#editModalSyncBadge').fadeOut(400, function() { $(this).remove(); }); }, 3000);
+        }
+    };
+
+    if (res && res.data) {
+        applyData(res.data);
+    } else {
+        var cid = $('#edit_customer_id').val();
+        if (cid) {
+            var getUrl = (ajaxBase || '') + 'ajax/get_customer.php';
+            $.getJSON(getUrl, { id: cid, _: Date.now() }, function(gRes) {
+                if (gRes && gRes.status === 'success' && gRes.data) {
+                    applyData(gRes.data);
+                }
+            });
+        }
+    }
+};

@@ -8,9 +8,19 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 header('Content-Type: application/json');
 
+if (!isset($_SESSION['user_id'])) {
+    echo json_encode(['status' => 'error', 'message' => 'Unauthorized. Please log in again.']);
+    exit;
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $customer_id = $_POST['customer_id'] ?? '';
-    if (empty($customer_id)) {
+    if (!has_permission('customer_edit')) {
+        echo json_encode(['status' => 'error', 'message' => 'Access Denied: You do not have permission to edit customers.']);
+        exit;
+    }
+
+    $customer_id = intval($_POST['customer_id'] ?? 0);
+    if ($customer_id <= 0) {
         echo json_encode(['status' => 'error', 'message' => 'Customer ID is required.']);
         exit;
     }
@@ -19,12 +29,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $phone = $_POST['phone'] ?? '';
     $email = $_POST['email'] ?? '';
     $onu_sn = $_POST['onu_sn'] ?? '';
-    $area_id = $_POST['area_id'] ?? null;
-    $subarea_id = $_POST['subarea_id'] ?? null;
+    $area_id = (!empty($_POST['area_id']) && intval($_POST['area_id']) > 0) ? intval($_POST['area_id']) : null;
+    $subarea_id = (!empty($_POST['subarea_id']) && intval($_POST['subarea_id']) > 0) ? intval($_POST['subarea_id']) : null;
+    if ($subarea_id !== null) {
+        $chkSub = $conn->prepare("SELECT id FROM subarea_tbl WHERE id = ? LIMIT 1");
+        if ($chkSub) {
+            $chkSub->bind_param("i", $subarea_id);
+            $chkSub->execute();
+            $subRes = $chkSub->get_result();
+            if (!$subRes || $subRes->num_rows === 0) {
+                $subarea_id = null;
+            }
+            $chkSub->close();
+        }
+    }
+    if ($area_id !== null) {
+        $chkArea = $conn->prepare("SELECT id FROM area_tbl WHERE id = ? LIMIT 1");
+        if ($chkArea) {
+            $chkArea->bind_param("i", $area_id);
+            $chkArea->execute();
+            $areaRes = $chkArea->get_result();
+            if (!$areaRes || $areaRes->num_rows === 0) {
+                $area_id = null;
+            }
+            $chkArea->close();
+        }
+    }
     $address = $_POST['address'] ?? '';
     $nid_no = $_POST['nid_no'] ?? '';
-    $router_id = $_POST['router_id'] ?? '';
-    $package_id = $_POST['package_id'] ?? '';
+    $router_id = (!empty($_POST['router_id']) && intval($_POST['router_id']) > 0) ? intval($_POST['router_id']) : null;
+    $package_id = (!empty($_POST['package_id']) && intval($_POST['package_id']) > 0) ? intval($_POST['package_id']) : null;
     $username = $_POST['username'] ?? '';
     $password = $_POST['password'] ?? '';
     $discount = $_POST['discount'] ?? 0;
@@ -294,7 +328,46 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($assign_tech_id > 0 && !empty($assigned_tech_name)) {
             $msg = 'Customer updated and ONU change assigned to technician ' . $assigned_tech_name . '!';
         }
-        echo json_encode(['status' => 'success', 'message' => $msg . $mikrotik_error]);
+
+        // Fetch fresh updated customer record so modal & UI update immediately without page refresh
+        $updated_customer = null;
+        $uStmt = $conn->prepare("SELECT c.*, a.area_name, s.subarea_name, h.device_name AS router_name, h.ip_address AS router_ip, p.given_name AS package_name, p.original_profile AS package_profile
+                                 FROM customer_tbl c
+                                 LEFT JOIN area_tbl a ON c.area_id = a.id
+                                 LEFT JOIN subarea_tbl s ON c.subarea_id = s.id
+                                 LEFT JOIN host_tbl h ON c.router_id = h.id
+                                 LEFT JOIN package_tbl p ON c.package_id = p.id
+                                 WHERE c.id = ? LIMIT 1");
+        if ($uStmt) {
+            $uStmt->bind_param("i", $customer_id);
+            $uStmt->execute();
+            $uRes = $uStmt->get_result();
+            if ($uRes && $uRes->num_rows > 0) {
+                $updated_customer = $uRes->fetch_assoc();
+                $updated_customer['balance'] = floatval($updated_customer['advance_payment'] ?? 0) - floatval($updated_customer['previous_due'] ?? 0);
+                $updated_customer['pending_onu_change'] = null;
+                $pStmt = $conn->prepare("SELECT cr.id, cr.assigned_to, e.full_name as technician_name, cr.status, cr.created_at
+                                         FROM connection_request_tbl cr
+                                         LEFT JOIN employee_tbl e ON cr.assigned_to = e.id
+                                         WHERE cr.customer_id = ? AND cr.request_type = 'onu_change' AND cr.status = 'Assigned' LIMIT 1");
+                if ($pStmt) {
+                    $pStmt->bind_param("i", $customer_id);
+                    $pStmt->execute();
+                    $pRes = $pStmt->get_result();
+                    if ($pRes && $pRes->num_rows > 0) {
+                        $updated_customer['pending_onu_change'] = $pRes->fetch_assoc();
+                    }
+                    $pStmt->close();
+                }
+            }
+            $uStmt->close();
+        }
+
+        echo json_encode([
+            'status' => 'success',
+            'message' => $msg . $mikrotik_error,
+            'data' => $updated_customer
+        ]);
     } catch (Exception $e) {
         $conn->rollback();
         echo json_encode(['status' => 'error', 'message' => 'Error: ' . $e->getMessage()]);

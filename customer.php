@@ -2889,9 +2889,12 @@ $(document).ready(function() {
             success: function(res) {
                 btn.prop('disabled', false).html('<i class="bi bi-save"></i> Save Changes');
                 if(res.status === 'success') {
-                    $('#editCustomerModal').modal('hide');
-                    showToast('success', res.message);
-                    setTimeout(function(){ location.reload(); }, 1500);
+                    if (typeof window.billsoftAfterCustomerUpdate === 'function') {
+                        window.billsoftAfterCustomerUpdate(res, '');
+                    } else {
+                        showToast('success', res.message);
+                        if (typeof table !== 'undefined' && table && table.ajax) table.ajax.reload(null, false);
+                    }
                 } else {
                     showToast('error', res.message);
                 }
