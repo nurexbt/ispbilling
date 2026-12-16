@@ -34,32 +34,32 @@ if (isset($conn) && $conn instanceof mysqli) {
 <style>
 #voipFloatingRoot {
     position: fixed;
-    bottom: 18px;
-    right: 18px;
+    bottom: 14px;
+    right: 14px;
     z-index: 1045;
 }
 #voipDockPill {
     border-radius: 999px;
-    padding: 9px 17px;
+    padding: 7px 14px;
     background: linear-gradient(135deg, #0f172a 0%, #1e293b 65%, #0f3a60 100%);
     color: #fff;
     border: 1px solid rgba(255,255,255,0.18);
-    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.32);
+    box-shadow: 0 10px 24px rgba(15, 23, 42, 0.30);
     cursor: pointer;
     display: inline-flex;
     align-items: center;
-    gap: 9px;
-    font-size: 12.5px;
+    gap: 8px;
+    font-size: 12px;
     font-weight: 600;
     transition: transform 0.18s ease, box-shadow 0.18s ease;
 }
 #voipDockPill:hover {
     transform: translateY(-2px);
-    box-shadow: 0 16px 32px rgba(15, 23, 42, 0.38);
+    box-shadow: 0 14px 28px rgba(15, 23, 42, 0.38);
 }
 #voipDockDot {
-    width: 8px;
-    height: 8px;
+    width: 7px;
+    height: 7px;
     border-radius: 50%;
     background: #94a3b8;
     display: inline-block;
@@ -68,11 +68,11 @@ if (isset($conn) && $conn instanceof mysqli) {
 #voipDockDot.connecting { background: #f59e0b; }
 #voipDockDot.error { background: #ef4444; }
 #voipFloatingPanel {
-    width: 356px;
-    max-width: calc(100vw - 24px);
-    max-height: calc(100vh - 80px);
-    border-radius: 20px;
-    box-shadow: 0 24px 56px rgba(15, 23, 42, 0.34), 0 0 0 1px rgba(148, 163, 184, 0.22);
+    width: 282px;
+    max-width: calc(100vw - 20px);
+    max-height: calc(100vh - 64px);
+    border-radius: 16px;
+    box-shadow: 0 20px 44px rgba(15, 23, 42, 0.32), 0 0 0 1px rgba(148, 163, 184, 0.24);
     background: #fff;
     overflow: hidden;
     display: flex;
@@ -81,8 +81,8 @@ if (isset($conn) && $conn instanceof mysqli) {
 #voipFloatingDragBar {
     background: linear-gradient(90deg, #0b1220 0%, #162033 100%);
     color: #cbd5e1;
-    padding: 7px 14px;
-    font-size: 11px;
+    padding: 5px 10px;
+    font-size: 10.5px;
     font-weight: 500;
     display: flex;
     align-items: center;
@@ -93,15 +93,15 @@ if (isset($conn) && $conn instanceof mysqli) {
 }
 #voipFloatingBody {
     overflow-y: auto;
-    max-height: calc(100vh - 118px);
+    max-height: calc(100vh - 96px);
 }
 #voipFloatingBody .dashboard-card {
     border-radius: 0 !important;
     box-shadow: none !important;
 }
 #voipFloatingBody .voip-key {
-    padding-top: 7px !important;
-    padding-bottom: 7px !important;
+    padding-top: 5px !important;
+    padding-bottom: 5px !important;
 }
 </style>
 
