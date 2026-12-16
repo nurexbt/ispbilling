@@ -8,21 +8,21 @@
 .voip-shell-card {
     border-radius: 16px;
     overflow: hidden;
-    background: #ffffff;
+    background: #f4f7fb;
     box-shadow: 0 10px 28px rgba(15, 23, 42, 0.08);
 }
 .voip-shell-header {
-    background: linear-gradient(135deg, #0f172a 0%, #1e293b 58%, #0f3a60 100%);
+    background: linear-gradient(135deg, #111a2c 0%, #1e293b 60%, #153654 100%);
     padding: 9px 11px;
-    color: #fff;
+    color: #e2e8f0;
 }
 .voip-hdr-icon-btn {
     width: 24px;
     height: 24px;
     border-radius: 7px;
-    background: rgba(255, 255, 255, 0.11);
-    color: #e2e8f0;
-    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.09);
+    color: #cbd5e1;
+    border: 1px solid rgba(255, 255, 255, 0.12);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -30,28 +30,28 @@
     transition: all 0.15s ease;
 }
 .voip-hdr-icon-btn:hover {
-    background: rgba(255, 255, 255, 0.22);
-    color: #ffffff;
+    background: rgba(255, 255, 255, 0.18);
+    color: #f1f5f9;
     transform: translateY(-1px);
 }
 .voip-body-compact {
     padding: 10px 11px;
-    background: #ffffff;
+    background: #f4f7fb;
 }
 .voip-dial-pill {
     display: flex;
     align-items: center;
-    background: #f8fafc;
-    border: 1.5px solid #e2e8f0;
+    background: #ebeff5;
+    border: 1.5px solid #d5dfec;
     border-radius: 11px;
     padding: 2px 4px 2px 8px;
     margin-bottom: 8px;
     transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
 }
 .voip-dial-pill:focus-within {
-    background: #ffffff;
-    border-color: #3b82f6;
-    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.13);
+    background: #f8fafc;
+    border-color: #60a5fa;
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.12);
 }
 .voip-dial-pill input {
     border: 0 !important;
@@ -60,14 +60,14 @@
     font-size: 14px;
     font-weight: 700;
     letter-spacing: 0.3px;
-    color: #0f172a;
+    color: #1e293b;
     padding: 4px 5px;
     height: auto;
 }
 .voip-dial-pill input::placeholder {
     font-weight: 500;
     font-size: 11.5px;
-    color: #94a3b8;
+    color: #7c8da4;
 }
 .voip-dial-action-ico {
     width: 24px;
@@ -81,7 +81,7 @@
     transition: background 0.12s ease;
 }
 .voip-dial-action-ico:hover {
-    background: #e2e8f0;
+    background: #dce4ef;
 }
 .voip-keypad-grid {
     display: grid;
@@ -90,18 +90,18 @@
     margin-bottom: 8px;
 }
 .voip-key {
-    background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%) !important;
-    border: 1px solid #e2e8f0 !important;
+    background: linear-gradient(180deg, #fafbfd 0%, #eef2f7 100%) !important;
+    border: 1px solid #d6e0ec !important;
     border-radius: 10px !important;
     padding: 5px 2px !important;
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04), inset 0 1px 0 rgba(255,255,255,0.9);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
     transition: transform 0.1s ease, border-color 0.12s ease, box-shadow 0.12s ease, background 0.12s ease;
 }
 .voip-key:hover {
-    background: linear-gradient(180deg, #f8fafc 0%, #eff6ff 100%) !important;
+    background: linear-gradient(180deg, #f1f5f9 0%, #e4ecf6 100%) !important;
     border-color: #93c5fd !important;
     transform: translateY(-1px);
-    box-shadow: 0 3px 8px rgba(37, 99, 235, 0.1);
+    box-shadow: 0 2px 6px rgba(37, 99, 235, 0.09);
 }
 .voip-key:active {
     transform: scale(0.95);
@@ -110,7 +110,7 @@
 .voip-key-num {
     font-size: 14.5px;
     font-weight: 700;
-    color: #0f172a;
+    color: #1e293b;
     line-height: 1.05;
 }
 .voip-key-sub {
@@ -122,43 +122,142 @@
     margin-top: 1px;
 }
 .voip-call-btn {
-    background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+    background: linear-gradient(135deg, #0d9468 0%, #057a55 100%);
     border: none;
-    color: #fff;
+    color: #f1f5f9;
     border-radius: 11px;
     padding: 8px 12px;
     font-size: 12.5px;
     font-weight: 700;
     letter-spacing: 0.2px;
-    box-shadow: 0 6px 14px rgba(16, 185, 129, 0.28);
+    box-shadow: 0 5px 12px rgba(5, 122, 85, 0.24);
     transition: transform 0.14s ease, box-shadow 0.14s ease;
 }
 .voip-call-btn:hover {
-    color: #fff;
+    color: #ffffff;
     transform: translateY(-1px);
-    box-shadow: 0 8px 18px rgba(16, 185, 129, 0.38);
+    box-shadow: 0 7px 16px rgba(5, 122, 85, 0.32);
 }
 .voip-hangup-btn {
-    background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+    background: linear-gradient(135deg, #dc2626 0%, #b91c1c 100%);
     border: none;
-    color: #fff;
+    color: #f8fafc;
     border-radius: 11px;
     padding: 8px 12px;
     font-size: 12.5px;
     font-weight: 700;
-    box-shadow: 0 6px 14px rgba(239, 68, 68, 0.28);
+    box-shadow: 0 5px 12px rgba(185, 28, 28, 0.24);
 }
 .voip-hangup-btn:hover { color: #fff; }
 .voip-incoming-card {
-    background: linear-gradient(135deg, #059669 0%, #10b981 100%);
+    background: linear-gradient(135deg, #047857 0%, #0d9468 100%);
     border-radius: 12px;
-    box-shadow: 0 8px 20px rgba(16, 185, 129, 0.30);
+    box-shadow: 0 8px 20px rgba(4, 120, 87, 0.28);
     animation: voipRingPulse 1.5s infinite;
 }
 @keyframes voipRingPulse {
-    0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.45); }
+    0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.4); }
     70% { box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); }
     100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+}
+/* Dark Mode Softphone Eye-Comfort Overrides */
+[data-bs-theme="dark"] .voip-shell-card,
+[data-bs-theme="dark"] .voip-body-compact {
+    background: #0e1624 !important;
+    color: #cbd5e1;
+}
+[data-bs-theme="dark"] .voip-shell-header {
+    background: linear-gradient(135deg, #0b111e 0%, #131d30 60%, #122842 100%);
+    border-bottom: 1px solid #1e293b;
+}
+[data-bs-theme="dark"] .voip-dial-pill {
+    background: #162133 !important;
+    border-color: #273549 !important;
+}
+[data-bs-theme="dark"] .voip-dial-pill:focus-within {
+    background: #19263a !important;
+    border-color: #38bdf8 !important;
+    box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.16) !important;
+}
+[data-bs-theme="dark"] .voip-dial-pill input {
+    color: #d8e1ed !important;
+}
+[data-bs-theme="dark"] .voip-dial-pill input::placeholder {
+    color: #64748b !important;
+}
+[data-bs-theme="dark"] .voip-dial-action-ico:hover {
+    background: #243247 !important;
+}
+[data-bs-theme="dark"] .voip-key {
+    background: linear-gradient(180deg, #1a2538 0%, #141d2c 100%) !important;
+    border-color: #263449 !important;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.03) !important;
+}
+[data-bs-theme="dark"] .voip-key:hover {
+    background: linear-gradient(180deg, #213047 0%, #1a2639 100%) !important;
+    border-color: #3b5578 !important;
+    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.4) !important;
+}
+[data-bs-theme="dark"] .voip-key-num {
+    color: #cbd5e1 !important;
+}
+[data-bs-theme="dark"] .voip-key-sub {
+    color: #7c8fa8 !important;
+}
+[data-bs-theme="dark"] .voip-call-btn {
+    background: linear-gradient(135deg, #067a56 0%, #056044 100%);
+    color: #d1fae5;
+    box-shadow: 0 4px 12px rgba(4, 96, 68, 0.35);
+}
+[data-bs-theme="dark"] .voip-call-btn:hover {
+    background: linear-gradient(135deg, #058a61 0%, #067351 100%);
+    color: #ecfdf5;
+}
+[data-bs-theme="dark"] .voip-hangup-btn {
+    background: linear-gradient(135deg, #b91c1c 0%, #991b1b 100%);
+    color: #fee2e2;
+}
+[data-bs-theme="dark"] .voip-incoming-card {
+    background: linear-gradient(135deg, #065f46 0%, #047857 100%);
+    color: #ecfdf5 !important;
+}
+[data-bs-theme="dark"] #voipBtnAnswer {
+    background: #0f2920 !important;
+    color: #6ee7b7 !important;
+    border: 1px solid rgba(110, 231, 183, 0.3);
+}
+[data-bs-theme="dark"] #voipBtnReject {
+    background: #991b1b !important;
+    color: #fee2e2 !important;
+    border: 1px solid rgba(254, 202, 202, 0.2);
+}
+[data-bs-theme="dark"] #voipActiveCallPanel {
+    background: linear-gradient(135deg, #132033 0%, #17273e 100%) !important;
+    border-color: #273c59 !important;
+}
+[data-bs-theme="dark"] #voipCallTimerLabel {
+    background: #0e1624 !important;
+    color: #7dd3fc !important;
+    border-color: #2a4365 !important;
+}
+[data-bs-theme="dark"] #voipBtnMute,
+[data-bs-theme="dark"] #voipBtnHold,
+[data-bs-theme="dark"] #voipBtnTransfer,
+[data-bs-theme="dark"] #voipTransferCancelBtn {
+    background: #1a2538 !important;
+    border-color: #2c3d55 !important;
+    color: #cbd5e1 !important;
+}
+[data-bs-theme="dark"] #voipBtnMute:hover,
+[data-bs-theme="dark"] #voipBtnHold:hover,
+[data-bs-theme="dark"] #voipBtnTransfer:hover {
+    background: #23324a !important;
+    color: #e2e8f0 !important;
+}
+[data-bs-theme="dark"] #voipMatchedCustomerCard {
+    background: linear-gradient(135deg, #122134 0%, #16283f 100%) !important;
+    border-color: #253d5c !important;
+    color: #cbd5e1 !important;
 }
 </style>
 

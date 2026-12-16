@@ -103,6 +103,21 @@ if (isset($conn) && $conn instanceof mysqli) {
     padding-top: 5px !important;
     padding-bottom: 5px !important;
 }
+[data-bs-theme="dark"] #voipDockPill {
+    background: linear-gradient(135deg, #111927 0%, #192438 100%);
+    color: #cbd5e1;
+    border-color: #29364a;
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.48);
+}
+[data-bs-theme="dark"] #voipFloatingPanel {
+    background: #0e1624;
+    box-shadow: 0 20px 44px rgba(0, 0, 0, 0.6), 0 0 0 1px #243247;
+}
+[data-bs-theme="dark"] #voipFloatingDragBar {
+    background: linear-gradient(90deg, #090f1a 0%, #111b2c 100%);
+    color: #94a3b8;
+    border-bottom-color: #1f2b3e;
+}
 </style>
 
 <div id="voipFloatingRoot">
