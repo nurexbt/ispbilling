@@ -615,6 +615,9 @@
                     password: ext.sip_password,
                     display_name: ext.display_name || ext.sip_extension,
                     register: true,
+                    register_expires: 120,
+                    connection_recovery_min_interval: 2,
+                    connection_recovery_max_interval: 15,
                     session_timers: false
                 });
 
@@ -1139,7 +1142,8 @@
         return {
             dial: wireDialOrQueue,
             reconnect: init,
-            lookupCustomer: lookupCustomer
+            lookupCustomer: lookupCustomer,
+            hasActiveCall: function () { return !!currentSession; }
         };
     };
 })(window, jQuery);

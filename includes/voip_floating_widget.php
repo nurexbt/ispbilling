@@ -133,7 +133,7 @@ if (isset($conn) && $conn instanceof mysqli) {
         <div id="voipFloatingDragBar">
             <span class="d-inline-flex align-items-center gap-1.5 text-white-50"><i class="bi bi-grip-horizontal"></i><span>Softphone</span></span>
             <div class="d-flex align-items-center gap-2">
-                <a href="<?= htmlspecialchars($voip_portal_link) ?>" class="badge bg-white bg-opacity-10 text-info text-decoration-none px-2 py-1 rounded-pill" title="Full Softphone &amp; Call History" style="font-size: 10px; font-weight: 600;">
+                <a href="<?= htmlspecialchars($voip_portal_link) ?>" id="voipFloatHistoryLink" class="badge bg-white bg-opacity-10 text-info text-decoration-none px-2 py-1 rounded-pill" title="Full Softphone &amp; Call History" style="font-size: 10px; font-weight: 600;">
                     <i class="bi bi-clock-history me-1"></i>History
                 </a>
                 <button type="button" id="voipFloatMinBtn" class="btn btn-sm p-0 text-white-50 border-0 d-inline-flex align-items-center justify-content-center rounded-circle" title="Minimize to corner" style="width:20px;height:20px;background:rgba(255,255,255,0.08);line-height: 1;">
@@ -150,6 +150,11 @@ if (isset($conn) && $conn instanceof mysqli) {
 <script src="<?= htmlspecialchars($voip_float_base) ?>assets/js/jssip.min.js?v=<?= @filemtime(__DIR__ . '/../assets/js/jssip.min.js') ?: '3.10.0' ?>"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function() {
+    if (window.self !== window.top) {
+        $('#voipFloatingRoot').remove();
+        $('#voipMyAccountModal').remove();
+        return;
+    }
     $('#voipMyAccountModal').appendTo('body');
     var ajaxBase = <?= json_encode($voip_float_base) ?>;
     var autoStart = <?= $voip_user_has_ext ? 'true' : 'false' ?>;

@@ -81,6 +81,16 @@ $today_ymd_hdr = date('Y-m-d');
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="<?php echo htmlspecialchars(get_csrf_token()); ?>">
     <title>ISP Billing Software</title>
+    <?php if (isset($_SESSION['user_id']) && strpos($_SERVER['SCRIPT_NAME'] ?? '', '/customerportal/') === false): ?>
+    <script>
+    (function() {
+        var p = window.location.pathname || '';
+        if (window.self === window.top && !window.opener && !/[?&]no_shell=1/.test(window.location.search) && !/\/(app_shell|login|logout|voip_popout|print_[^\/]*|invoice[^\/]*)\.php$/i.test(p)) {
+            window.location.replace(<?= json_encode($base_path . 'app_shell.php') ?> + '?to=' + encodeURIComponent(p + window.location.search + window.location.hash));
+        }
+    })();
+    </script>
+    <?php endif; ?>
     <script>
     (function() {
         try {
@@ -157,7 +167,10 @@ $today_ymd_hdr = date('Y-m-d');
                 <span class="text-slate-500 fw-medium font-monospace d-none d-md-inline" style="font-size: 0.8rem;" id="header-time">02:05:45</span>
             </div>
 
-            <!-- VoIP Softphone Launcher -->
+            <!-- Soft Page Refresh (keeps active VoIP call connected) & VoIP Softphone Launcher -->
+            <button type="button" onclick="window.location.reload();" class="btn btn-sm btn-light border-slate-200 rounded-circle d-inline-flex align-items-center justify-content-center" style="width: 30px; height: 30px;" title="Refresh page without disconnecting VoIP call">
+                <i class="bi bi-arrow-clockwise text-slate-600"></i>
+            </button>
             <button type="button" onclick="window.BillsoftVoipDial && window.BillsoftVoipDial();" class="btn btn-sm btn-outline-success rounded-pill d-inline-flex align-items-center gap-1 px-2.5 py-1" style="font-size: 11.5px; font-weight: 600;" title="Open VoIP Softphone Window">
                 <i class="bi bi-telephone-fill"></i>
                 <span class="d-none d-lg-inline">Softphone</span>
@@ -259,11 +272,23 @@ $today_ymd_hdr = date('Y-m-d');
             var next = cur === 'dark' ? 'light' : 'dark';
             document.documentElement.setAttribute('data-bs-theme', next);
             try { localStorage.setItem('billsoft_theme', next); } catch (e) {}
+            try {
+                if (window.self !== window.top && window.top.document && window.top.document.documentElement) {
+                    window.top.document.documentElement.setAttribute('data-bs-theme', next);
+                }
+            } catch (e) {}
             syncThemeUI(next);
         });
     })();
 
     window.BillsoftVoipDial = function(phone) {
+        if (window.self !== window.top) {
+            try {
+                if (typeof window.top.BillsoftVoipDial === 'function') {
+                    return window.top.BillsoftVoipDial(phone);
+                }
+            } catch (e) {}
+        }
         var clean = String(phone || '').replace(/[^0-9+*#]/g, '');
         if (clean.length === 10 && clean.charAt(0) === '1') {
             clean = '0' + clean;

@@ -54,11 +54,11 @@ $skip_voip_floating_widget = true;
 
     <!-- Main Content: Softphone (Left) + Call History (Right) -->
     <div class="row g-3">
-        <div class="col-12 col-lg-4 col-xl-3">
+        <div class="col-12 col-lg-4 col-xl-3" id="voipPortalDialCol">
             <?php include __DIR__ . '/voip_dialpad_widget.php'; ?>
         </div>
 
-        <div class="col-12 col-lg-8 col-xl-9">
+        <div class="col-12 col-lg-8 col-xl-9" id="voipPortalHistoryCol">
             <div class="dashboard-card p-0 border-0 shadow-sm overflow-hidden" style="border-radius: 14px;">
                 <div class="d-flex flex-wrap justify-content-between align-items-center p-3 border-bottom border-slate-100 gap-2 bg-white">
                     <div class="d-flex flex-wrap align-items-center gap-2">
@@ -202,21 +202,63 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
-    // Load softphone engine dynamically after jQuery is ready
-    $.getScript(ajaxBase + 'assets/js/voip_softphone.js', function() {
-        var phoneInstance = window.BillsoftVoip({
-            ajaxBase: ajaxBase,
-            initialDial: initialDial,
-            onHistoryUpdated: loadHistory
-        });
-        window._voipSoftphoneInstance = phoneInstance;
+    // Reuse persistent parent shell softphone when inside app_shell so registration & active call never disconnect
+    var parentSoftphone = null;
+    try {
+        if (window.self !== window.top && window.top && window.top._voipSoftphoneInstance) {
+            parentSoftphone = window.top._voipSoftphoneInstance;
+        }
+    } catch (e) {}
 
+    if (parentSoftphone) {
+        $('#voipPortalDialCol').html(
+            '<div class="dashboard-card p-3 border-0 shadow-sm" style="border-radius: 16px;">'
+            + '<div class="d-flex align-items-center gap-2 mb-2">'
+            + '<span class="bg-success bg-opacity-15 text-success rounded-circle d-inline-flex align-items-center justify-content-center" style="width:32px;height:32px;"><i class="bi bi-broadcast"></i></span>'
+            + '<div><div class="fw-bold text-slate-800" style="font-size:13px;">Persistent Softphone Active</div>'
+            + '<div class="text-slate-500" style="font-size:11px;">Stays connected across page refreshes &amp; navigation.</div></div>'
+            + '</div>'
+            + '<button type="button" class="btn btn-sm btn-primary w-100 rounded-3 fw-semibold" onclick="if(window.top && window.top.openBillsoftFloatingSoftphone) window.top.openBillsoftFloatingSoftphone();">'
+            + '<i class="bi bi-telephone-fill me-1"></i> Open Floating Softphone'
+            + '</button>'
+            + '</div>'
+        );
+        if (initialDial && window.top.BillsoftVoipDial) {
+            window.top.BillsoftVoipDial(initialDial);
+        }
         $(document).on('click', '.voip-redial-btn', function() {
             var p = $(this).data('phone');
-            $('#voipDialInput').val(p);
-            phoneInstance.dial(p);
+            if (window.top && window.top.BillsoftVoipDial) {
+                window.top.BillsoftVoipDial(p);
+            }
         });
-    });
+        if (typeof BroadcastChannel !== 'undefined') {
+            try {
+                var voipHistCh = new BroadcastChannel('billsoft_voip');
+                voipHistCh.onmessage = function(ev) {
+                    if (ev && ev.data && ev.data.type === 'call_logged') {
+                        loadHistory();
+                    }
+                };
+            } catch (e) {}
+        }
+    } else {
+        // Standalone fallback (e.g. ?no_shell=1)
+        $.getScript(ajaxBase + 'assets/js/voip_softphone.js', function() {
+            var phoneInstance = window.BillsoftVoip({
+                ajaxBase: ajaxBase,
+                initialDial: initialDial,
+                onHistoryUpdated: loadHistory
+            });
+            window._voipSoftphoneInstance = phoneInstance;
+
+            $(document).on('click', '.voip-redial-btn', function() {
+                var p = $(this).data('phone');
+                $('#voipDialInput').val(p);
+                phoneInstance.dial(p);
+            });
+        });
+    }
 
     $('#voipHistorySearch').on('input', renderLogsTable);
     $('#voipDirFilter, #voipStatusFilter').on('change', loadHistory);

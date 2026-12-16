@@ -10,6 +10,7 @@ require_once 'includes/auth.php'; // Will redirect if already logged in?
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Login - Linko Communication</title>
+    <script>if (window.top !== window.self) { try { window.top.location.replace(window.location.href); } catch (e) {} }</script>
     
     <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
