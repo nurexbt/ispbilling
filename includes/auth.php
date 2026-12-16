@@ -167,6 +167,14 @@ function has_permission($permission_key) {
     if (isset($permissions['owner_full_access']) && ($permissions['owner_full_access'] == 1 || $permissions['owner_full_access'] === true)) {
         return true;
     }
+
+    // Manager role / manager_full_access works consistently across both portal pages and ajax/*.php endpoints
+    if (
+        (isset($_SESSION['role_name']) && strtolower(trim($_SESSION['role_name'])) === 'manager')
+        || (isset($permissions['manager_full_access']) && ($permissions['manager_full_access'] == 1 || $permissions['manager_full_access'] === true))
+    ) {
+        return true;
+    }
     
     if (isset($permissions['billing_full_access']) && ($permissions['billing_full_access'] == 1 || $permissions['billing_full_access'] === true)) {
         $billing_perms = [
