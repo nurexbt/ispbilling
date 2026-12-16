@@ -291,17 +291,31 @@ while ($row = $result->fetch_assoc()) {
 
     // Col 8: Action
     $canEdit      = has_permission('customer_edit');
-    $canDelete    = has_permission('customer_delete');
     $canLedger    = has_permission('customer_ledger');
     $canSupport   = has_permission('support_ticket_view');
+    $canSms       = has_permission('customer_view') || has_permission('sms_view') || $canEdit || $canLedger;
     $isOwnerUser  = function_exists('is_owner_portal_user') ? is_owner_portal_user() : false;
+    $payableAmt   = max(0, round((float)($row['previous_due'] ?? 0) - (float)($row['advance_payment'] ?? 0), 2));
+    $smsBtnAttrs  = 'data-id="' . $row['id'] . '"'
+                  . ' data-name="' . htmlspecialchars($row['name'] ?? '', ENT_QUOTES) . '"'
+                  . ' data-username="' . htmlspecialchars($row['username'] ?? '', ENT_QUOTES) . '"'
+                  . ' data-phone="' . htmlspecialchars($rawPhone, ENT_QUOTES) . '"'
+                  . ' data-due="' . htmlspecialchars((string)$payableAmt, ENT_QUOTES) . '"'
+                  . ' data-expire="' . htmlspecialchars((string)($row['billing_date'] ?? ''), ENT_QUOTES) . '"';
     $col8 = '';
     if ($actionMode === 'ledger_only') {
-        if ($canLedger) {
-            $col8 = '<div class="d-flex gap-1"><button type="button" class="btn btn-sm btn-info text-white shadow-sm view-ledger" data-id="' . $row['id'] . '" style="font-size:11px;"><i class="bi bi-wallet2"></i> Ledger</button></div>';
+        if ($canLedger || $canSms) {
+            $col8 = '<div class="d-flex gap-1">';
+            if ($canLedger) {
+                $col8 .= '<button type="button" class="btn btn-sm btn-info text-white shadow-sm view-ledger" data-id="' . $row['id'] . '" style="font-size:11px;"><i class="bi bi-wallet2"></i> Ledger</button>';
+            }
+            if ($canSms) {
+                $col8 .= '<button type="button" class="btn btn-sm btn-outline-primary shadow-sm send-customer-sms" ' . $smsBtnAttrs . ' title="Send SMS" style="font-size:11px;"><i class="bi bi-chat-dots-fill"></i></button>';
+            }
+            $col8 .= '</div>';
         }
     } elseif ($actionMode === 'buttons') {
-        if ($canLedger || $canEdit) {
+        if ($canLedger || $canEdit || $canSms) {
             $col8 = '<div class="d-flex gap-1">';
             if ($canLedger) {
                 $col8 .= '<button type="button" class="btn btn-sm btn-info text-white shadow-sm view-ledger" data-id="' . $row['id'] . '" style="font-size:11px;"><i class="bi bi-wallet2"></i> Ledger</button>';
@@ -309,20 +323,23 @@ while ($row = $result->fetch_assoc()) {
             if ($canEdit) {
                 $col8 .= '<button type="button" class="btn btn-sm btn-success text-white shadow-sm edit-customer" data-id="' . $row['id'] . '" style="font-size:11px;"><i class="bi bi-pencil-square"></i></button>';
             }
+            if ($canSms) {
+                $col8 .= '<button type="button" class="btn btn-sm btn-primary text-white shadow-sm send-customer-sms" ' . $smsBtnAttrs . ' title="Send SMS" style="font-size:11px;"><i class="bi bi-chat-dots-fill"></i></button>';
+            }
             $col8 .= '</div>';
         }
-    } elseif ($canEdit || $canDelete || $canLedger || $canSupport || ($isOwnerUser && $isInactive)) {
+    } elseif ($canEdit || $canLedger || $canSupport || $canSms || ($isOwnerUser && $isInactive)) {
         $ledgerItem  = $canLedger  ? '<li><a href="javascript:void(0)" class="dropdown-item d-flex align-items-center gap-2 view-ledger" data-id="' . $row['id'] . '"><i class="bi bi-wallet2 text-primary" style="width:18px;font-size:14px;text-align:center;"></i><span>Customer Ledger</span></a></li>' : '';
         $editItem    = $canEdit    ? '<li><a href="javascript:void(0)" class="dropdown-item d-flex align-items-center gap-2 edit-customer" data-id="' . $row['id'] . '"><i class="bi bi-pencil-square text-success" style="width:18px;font-size:14px;text-align:center;"></i><span>Edit Customer</span></a></li>' : '';
+        $smsItem     = $canSms     ? '<li><a href="javascript:void(0)" class="dropdown-item d-flex align-items-center gap-2 send-customer-sms" ' . $smsBtnAttrs . '><i class="bi bi-chat-dots-fill text-info" style="width:18px;font-size:14px;text-align:center;"></i><span>Send SMS</span></a></li>' : '';
         $ticketItem  = '<li><a href="javascript:void(0)" class="dropdown-item d-flex align-items-center gap-2 view-tickets" data-id="' . $row['id'] . '" data-name="' . htmlspecialchars($row['name'], ENT_QUOTES) . '" data-username="' . htmlspecialchars($row['username'], ENT_QUOTES) . '"><i class="bi bi-ticket-detailed text-warning" style="width:18px;font-size:14px;text-align:center;"></i><span>Ticket</span></a></li>';
         $disconnectItem = ($isOwnerUser && $isInactive)
             ? '<li><hr class="dropdown-divider my-1"></li><li><a href="javascript:void(0)" class="dropdown-item d-flex align-items-center gap-2 text-warning-emphasis move-disconnected-customer" data-id="' . $row['id'] . '" data-name="' . htmlspecialchars($row['name'], ENT_QUOTES) . '" data-username="' . htmlspecialchars($row['username'] ?? '', ENT_QUOTES) . '" data-inactive-date="' . htmlspecialchars($row['inactive_date'] ?? '', ENT_QUOTES) . '" data-effective-date="' . htmlspecialchars($row['inactive_effective_date'] ?? '', ENT_QUOTES) . '" data-onu-sn="' . htmlspecialchars($row['onu_sn'] ?? '', ENT_QUOTES) . '" data-is-store-onu="' . intval($row['is_store_onu'] ?? 0) . '"><i class="bi bi-box-arrow-right text-warning" style="width:18px;font-size:14px;text-align:center;"></i><span>Move to Disconnected</span></a></li>'
             : '';
-        $deleteItem  = $canDelete  ? '<li><hr class="dropdown-divider my-1"></li><li><a href="javascript:void(0)" class="dropdown-item d-flex align-items-center gap-2 text-danger delete-customer" data-id="' . $row['id'] . '" data-name="' . htmlspecialchars($row['name'], ENT_QUOTES) . '" data-username="' . htmlspecialchars($row['username'], ENT_QUOTES) . '"><i class="bi bi-trash-fill text-danger" style="width:18px;font-size:14px;text-align:center;"></i><span>Delete Customer</span></a></li>' : '';
         $col8 = '<div class="dropdown d-inline-block">'
               . '<button type="button" class="btn btn-sm customer-action-btn shadow-sm" data-bs-toggle="dropdown" data-bs-display="static" aria-expanded="false" title="Customer Actions"><i class="bi bi-three-dots-vertical"></i></button>'
               . '<ul class="dropdown-menu dropdown-menu-end customer-action-dropdown shadow-lg border-0">'
-              . $ledgerItem . $editItem . $ticketItem . $disconnectItem . $deleteItem
+              . $ledgerItem . $editItem . $smsItem . $ticketItem . $disconnectItem
               . '</ul></div>';
     }
 

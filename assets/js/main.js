@@ -1073,3 +1073,185 @@ window.billsoftAfterCustomerUpdate = function(res, ajaxBase) {
         }
     }
 };
+
+/**
+ * Individual Customer SMS Modal (Customer Table Action -> Send SMS)
+ */
+(function initCustomerIndividualSmsModal() {
+    var currentCust = null;
+
+    function getAjaxBase() {
+        return /\/(owner|manager|nocportal|billingportal|defaultportal|transmission|txbill)\//i.test(window.location.pathname)
+            ? '../' : '';
+    }
+
+    function toBnDigits(val) {
+        var en = '0123456789', bn = '০১২৩৪৫৬৭৮৯';
+        return String(val == null ? '' : val).replace(/[0-9]/g, function(d) { return bn[en.indexOf(d)] || d; });
+    }
+
+    function computeDaysPhrase(expireStr) {
+        if (!expireStr) return { daysPhrase: '', expireDisp: 'N/A' };
+        var d = new Date(expireStr + 'T00:00:00');
+        if (isNaN(d.getTime())) return { daysPhrase: '', expireDisp: expireStr };
+        var today = new Date();
+        today.setHours(0, 0, 0, 0);
+        var diffDays = Math.round((d.getTime() - today.getTime()) / 86400000);
+        var months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+        var disp = String(d.getDate()).padStart(2, '0') + ' ' + months[d.getMonth()] + ' ' + d.getFullYear();
+        if (diffDays < 0) return { daysPhrase: 'মেয়াদ উত্তীর্ণ হয়েছে', expireDisp: disp };
+        if (diffDays === 0) return { daysPhrase: 'আজ শেষ দিন', expireDisp: disp };
+        return { daysPhrase: 'আর মাত্র ' + toBnDigits(diffDays) + ' দিন বাকি', expireDisp: disp };
+    }
+
+    function renderTpl(tpl) {
+        if (!tpl || !currentCust) return tpl || '';
+        var dueVal = parseFloat(currentCust.due || 0);
+        var dueFmt = isNaN(dueVal) ? '0' : (Math.abs(dueVal - Math.round(dueVal)) < 0.005 ? String(Math.round(dueVal)) : dueVal.toFixed(2));
+        var dInfo = computeDaysPhrase(currentCust.expire);
+        return tpl
+            .replace(/\{username\}/g, currentCust.username || '')
+            .replace(/\{name\}/g, currentCust.name || '')
+            .replace(/\{payable_amount\}/g, dueFmt)
+            .replace(/\{expire_date\}/g, dInfo.expireDisp)
+            .replace(/\{days_phrase\}/g, dInfo.daysPhrase);
+    }
+
+    function updateCounter() {
+        var msg = $('#custIndSmsMsg').val() || '';
+        var isUnicode = /[^\x00-\x7F]/.test(msg);
+        var perSms = isUnicode ? 70 : 160;
+        var multiPerSms = isUnicode ? 67 : 153;
+        var len = msg.length;
+        var parts = len === 0 ? 0 : (len <= perSms ? 1 : Math.ceil(len / multiPerSms));
+        $('#custIndSmsCount').text(len + ' chars (' + parts + ' SMS' + (isUnicode ? ' - Bangla/Unicode' : '') + ')');
+    }
+
+    function ensureModal() {
+        if ($('#customerIndividualSmsModal').length) return;
+        var html = ''
+            + '<div class="modal fade" id="customerIndividualSmsModal" tabindex="-1" aria-hidden="true">'
+            + '  <div class="modal-dialog modal-dialog-centered" style="max-width: 520px;">'
+            + '    <div class="modal-content border-0 shadow-lg" style="border-radius: 14px;">'
+            + '      <div class="modal-header border-bottom py-2.5 px-3">'
+            + '        <h6 class="modal-title fw-bold d-flex align-items-center gap-2 mb-0">'
+            + '          <span class="bg-info bg-opacity-15 text-info rounded-circle d-inline-flex align-items-center justify-content-center" style="width:28px;height:28px;"><i class="bi bi-chat-dots-fill"></i></span>'
+            + '          <span>Send Individual SMS</span>'
+            + '        </h6>'
+            + '        <button type="button" class="btn-close shadow-none" data-bs-dismiss="modal" aria-label="Close" style="font-size:10px;"></button>'
+            + '      </div>'
+            + '      <form id="customerIndividualSmsForm">'
+            + '        <div class="modal-body p-3">'
+            + '          <input type="hidden" id="custIndSmsId" value="">'
+            + '          <div class="p-2.5 rounded-3 border bg-light mb-2.5 d-flex justify-content-between align-items-center flex-wrap gap-2" id="custIndSmsInfoBox">'
+            + '            <div>'
+            + '              <div class="fw-bold text-slate-900" id="custIndSmsTitle" style="font-size:13px;">--</div>'
+            + '              <div class="text-slate-500" id="custIndSmsSub" style="font-size:11px;">--</div>'
+            + '            </div>'
+            + '            <span class="badge bg-primary-subtle text-primary border border-primary-subtle" id="custIndSmsDueBadge" style="font-size:11px;">Due: ৳0</span>'
+            + '          </div>'
+            + '          <div class="mb-2">'
+            + '            <label class="form-label fw-semibold mb-1" style="font-size:12px;">Phone Number</label>'
+            + '            <input type="text" id="custIndSmsPhone" class="form-control form-control-sm font-monospace shadow-none" placeholder="017XXXXXXXX" required>'
+            + '          </div>'
+            + '          <div class="mb-2">'
+            + '            <label class="form-label fw-semibold mb-1" style="font-size:12px;">Quick Template (Bangla &amp; Standard)</label>'
+            + '            <select id="custIndSmsTemplate" class="form-select form-select-sm shadow-none" style="font-size:12px;">'
+            + '              <option value="">-- Custom Message --</option>'
+            + '              <option value="সম্মানিত গ্রাহক ({username}), আপনার {payable_amount} টাকা ইন্টারনেট বিল বকেয়া রয়েছে (শেষ তারিখ: {expire_date}, {days_phrase})। সংযোগ বিচ্ছিন্ন এড়াতে দ্রুত বিল পরিশোধ করুন। ধন্যবাদ। - {company}">বিল রিমাইন্ডার - মেয়াদ ও বকেয়া টাকাসহ (Bangla)</option>'
+            + '              <option value="প্রিয় {name} (User: {username}), আপনার মাসিক ইন্টারনেট বিল {payable_amount} টাকা। {days_phrase} (মেয়াদ: {expire_date})। অনুগ্রহ করে সময়মতো বিল পরিশোধ করুন। ধন্যবাদ। - {company}">সহজ বিল রিমাইন্ডার - নামসহ (Bangla)</option>'
+            + '              <option value="প্রিয় গ্রাহক ({username}), আপনার ইন্টারনেট বিল সফলভাবে গ্রহণ করা হয়েছে। নিয়মিত বিল পরিশোধের জন্য ধন্যবাদ। - {company}">পেমেন্ট কনফার্মেশন (Bangla)</option>'
+            + '              <option value="সম্মানিত গ্রাহক, অনাকাঙ্ক্ষিত ফাইবার/টেকনিক্যাল ত্রুটির কারণে কিছু এলাকায় ইন্টারনেট সংযোগে সমস্যা হচ্ছে। আমাদের টিম দ্রুত সমাধানে কাজ করছে। ধন্যবাদ। - {company}">সাময়িক ফাইবার ত্রুটি নোটিশ (Bangla)</option>'
+            + '              <option value="প্রিয় গ্রাহক ({username}), {company}-এ আপনাকে স্বাগতম! আপনার ইন্টারনেট সংযোগ সফলভাবে চালু করা হয়েছে। ধন্যবাদ।">স্বাগতম মেসেজ / Welcome (Bangla)</option>'
+            + '            </select>'
+            + '          </div>'
+            + '          <div>'
+            + '            <div class="d-flex justify-content-between align-items-center mb-1">'
+            + '              <label class="form-label fw-semibold mb-0" style="font-size:12px;">Message</label>'
+            + '              <small class="text-slate-500" id="custIndSmsCount" style="font-size:10.5px;">0 chars</small>'
+            + '            </div>'
+            + '            <textarea id="custIndSmsMsg" class="form-control shadow-none" rows="4" placeholder="Write SMS message here..." required style="font-size:12.5px;"></textarea>'
+            + '          </div>'
+            + '        </div>'
+            + '        <div class="modal-footer border-top py-2 px-3">'
+            + '          <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Close</button>'
+            + '          <button type="submit" id="custIndSmsSendBtn" class="btn btn-sm btn-primary px-3 fw-semibold"><i class="bi bi-send-fill me-1"></i>Send SMS</button>'
+            + '        </div>'
+            + '      </form>'
+            + '    </div>'
+            + '  </div>'
+            + '</div>';
+        $('body').append(html);
+
+        $(document).on('change', '#custIndSmsTemplate', function() {
+            var tpl = $(this).val();
+            if (tpl) {
+                $('#custIndSmsMsg').val(renderTpl(tpl));
+                updateCounter();
+            }
+        });
+        $(document).on('input', '#custIndSmsMsg', updateCounter);
+
+        $(document).on('submit', '#customerIndividualSmsForm', function(e) {
+            e.preventDefault();
+            var phone = $.trim($('#custIndSmsPhone').val());
+            var msg = $.trim($('#custIndSmsMsg').val());
+            var cid = parseInt($('#custIndSmsId').val() || '0', 10);
+            if (!phone || !msg) return;
+
+            var $btn = $('#custIndSmsSendBtn');
+            var origHtml = $btn.html();
+            $btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-1"></span>Sending...');
+
+            $.ajax({
+                url: getAjaxBase() + 'ajax/send_test_sms.php',
+                type: 'POST',
+                dataType: 'json',
+                data: {
+                    sms_type: 'single',
+                    customer_id: cid,
+                    phone_number: phone,
+                    message: msg
+                },
+                success: function(res) {
+                    $btn.prop('disabled', false).html(origHtml);
+                    if (res && res.status === 'success') {
+                        $('#customerIndividualSmsModal').modal('hide');
+                        if (typeof showToast === 'function') showToast('success', res.message || 'SMS sent successfully.');
+                    } else {
+                        if (typeof showToast === 'function') showToast('error', (res && res.message) || 'Failed to send SMS.');
+                    }
+                },
+                error: function() {
+                    $btn.prop('disabled', false).html(origHtml);
+                    if (typeof showToast === 'function') showToast('error', 'Network error while sending SMS.');
+                }
+            });
+        });
+    }
+
+    $(document).on('click', '.send-customer-sms', function() {
+        ensureModal();
+        var $el = $(this);
+        currentCust = {
+            id: parseInt($el.attr('data-id') || '0', 10),
+            name: $el.attr('data-name') || '',
+            username: $el.attr('data-username') || '',
+            phone: $el.attr('data-phone') || '',
+            due: parseFloat($el.attr('data-due') || '0') || 0,
+            expire: $el.attr('data-expire') || ''
+        };
+        var dInfo = computeDaysPhrase(currentCust.expire);
+        $('#custIndSmsId').val(currentCust.id);
+        $('#custIndSmsTitle').text((currentCust.username || 'Customer') + (currentCust.name ? ' (' + currentCust.name + ')' : ''));
+        $('#custIndSmsSub').text('Expire: ' + dInfo.expireDisp + (dInfo.daysPhrase ? ' • ' + dInfo.daysPhrase : ''));
+        $('#custIndSmsDueBadge').text(currentCust.due > 0 ? ('Due: ৳' + currentCust.due.toFixed(0)) : 'Paid / ৳0')
+            .removeClass('bg-primary-subtle text-primary bg-danger-subtle text-danger bg-success-subtle text-success')
+            .addClass(currentCust.due > 0 ? 'bg-danger-subtle text-danger' : 'bg-success-subtle text-success');
+        $('#custIndSmsPhone').val(currentCust.phone);
+        $('#custIndSmsTemplate').val('');
+        $('#custIndSmsMsg').val('');
+        updateCounter();
+        $('#customerIndividualSmsModal').modal('show');
+    });
+})();

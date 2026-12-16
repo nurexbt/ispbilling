@@ -153,13 +153,37 @@ function sms_log_history($conn, $recipient_log, $message, $status_type, $api_res
 
 // ── 1. Single SMS ─────────────────────────────────────────────────────────────
 if ($sms_type === 'single') {
+    $customer_id  = intval($_POST['customer_id'] ?? 0);
     $phone_number = trim($_POST['phone_number'] ?? '');
+    $finalMsg     = str_replace('{company}', $companyName, $message);
+
+    if ($customer_id > 0) {
+        $cStmt = $conn->prepare("SELECT c.id, c.username, c.name, c.phone, c.billing_date, c.previous_due, c.advance_payment,
+                                        c.status, c.pppoe_status, COALESCE(a.area_name, '') AS area_name,
+                                        DATEDIFF(c.billing_date, CURDATE()) AS days_remaining
+                                 FROM customer_tbl c
+                                 LEFT JOIN area_tbl a ON c.area_id = a.id
+                                 WHERE c.id = ? LIMIT 1");
+        if ($cStmt) {
+            $cStmt->bind_param("i", $customer_id);
+            $cStmt->execute();
+            $cRes = $cStmt->get_result();
+            if ($cRes && ($cRow = $cRes->fetch_assoc())) {
+                $cVars = sms_build_customer_vars($cRow, $companyName);
+                if ($phone_number === '' && $cVars['phone'] !== '') {
+                    $phone_number = $cVars['phone'];
+                }
+                $finalMsg = sms_render_customer_message($message, $cVars);
+            }
+            $cStmt->close();
+        }
+    }
+
     if ($phone_number === '') {
         echo json_encode(['status' => 'error', 'message' => 'Phone number is required.']);
         exit;
     }
 
-    $finalMsg = str_replace('{company}', $companyName, $message);
     $cleaned_number = sms_clean_msisdn($phone_number);
     if ($cleaned_number === '') {
         echo json_encode(['status' => 'error', 'message' => 'Invalid phone number.']);
