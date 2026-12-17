@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/includes/db.php';
-require_once __DIR__ . '/includes/routeros_api.class.php';
+require_once __DIR__ . '/includes/expiry_helper.php';
 
 header('Content-Type: application/json');
 @set_time_limit(300);
@@ -22,152 +22,35 @@ $query = "SELECT c.id, c.username, c.router_id, c.billing_date,
 
 $result = $conn->query($query);
 
-$processed        = 0;
-$disabled_count   = 0;
-$dropped_sessions = 0;
-$skipped_count    = 0;
-$errors           = [];
-
-$routerClients = [];
-$failedRouters = [];
-$updateStmt = $conn->prepare("UPDATE customer_tbl SET pppoe_status = 'disable' WHERE id = ?");
+$processed     = 0;
+$skipped_count = 0;
+$to_disable    = [];
 
 if ($result && $result->num_rows > 0) {
     while ($customer = $result->fetch_assoc()) {
         $processed++;
-        $should_disable = false;
-
-        // 1. Check if billing date expired
-        if (!empty($customer['billing_date']) && $today > $customer['billing_date']) {
-            // 2. Skip special users (check both UI 'is_special' and legacy 'is_special_user')
-            if ((int)$customer['is_special'] === 1 || (int)$customer['is_special_user'] === 1) {
-                $skipped_count++;
-                continue;
-            }
-
-            // 3. Check net unpaid due (previous_due minus advance_payment)
-            $net_due = (float)$customer['previous_due'] - (float)$customer['advance_payment'];
-            if ($net_due > 0) {
-                // 4. Check promise date
-                if (!empty($customer['promise_date'])) {
-                    if ($today > $customer['promise_date']) {
-                        $should_disable = true;
-                    } else {
-                        $skipped_count++;
-                        continue;
-                    }
-                } else {
-                    $should_disable = true;
-                }
-            } else {
-                $skipped_count++;
-                continue;
-            }
-        } else {
+        if (empty($customer['billing_date']) || $today <= $customer['billing_date']) {
             $skipped_count++;
             continue;
         }
-
-        if ($should_disable) {
-            $rid = (int)$customer['router_id'];
-
-            if (isset($failedRouters[$rid])) {
-                $errors[] = "Router unreachable for {$customer['username']}.";
-                continue;
-            }
-
-            if (!isset($routerClients[$rid])) {
-                $API = new RouterosAPI();
-                $API->debug    = false;
-                $API->port     = !empty($customer['api_port']) ? (int)$customer['api_port'] : 8728;
-                $API->timeout  = 4;
-                $API->attempts = 1;
-
-                if ($API->connect($customer['ip_address'], $customer['api_username'], $customer['api_password'])) {
-                    $routerClients[$rid] = $API;
-                } else {
-                    $failedRouters[$rid] = true;
-                    $errors[] = "Failed to connect to router for {$customer['username']}.";
-                    continue;
-                }
-            }
-
-            $API = $routerClients[$rid];
-
-            // 1. Find the PPPoE secret by username
-            $API->write('/ppp/secret/print', false);
-            $API->write('?name=' . $customer['username'], true);
-            $READ  = $API->read(false);
-            $ARRAY = $API->parseResponse($READ);
-
-            if (!empty($ARRAY)) {
-                $trapErr = null;
-                foreach ($ARRAY as $sec) {
-                    if (empty($sec['.id'])) {
-                        continue;
-                    }
-                    // 2. Disable PPPoE secret on router
-                    $API->write('/ppp/secret/set', false);
-                    $API->write('=.id=' . $sec['.id'], false);
-                    $API->write('=disabled=yes', true);
-
-                    $READ     = $API->read(false);
-                    $response = $API->parseResponse($READ);
-                    if (isset($response['!trap'])) {
-                        $trapErr = $response['!trap'][0]['message'] ?? 'Unknown';
-                    }
-                }
-
-                if ($trapErr !== null) {
-                    $errors[] = "Router API Error for {$customer['username']}: {$trapErr}";
-                } else {
-                    // 3. Drop active PPPoE connection(s) so customer is disconnected immediately
-                    $API->write('/ppp/active/print', false);
-                    $API->write('?name=' . $customer['username'], true);
-                    $READ_ACT  = $API->read(false);
-                    $ARRAY_ACT = $API->parseResponse($READ_ACT);
-                    if (!empty($ARRAY_ACT)) {
-                        foreach ($ARRAY_ACT as $act) {
-                            if (!empty($act['.id'])) {
-                                $API->write('/ppp/active/remove', false);
-                                $API->write('=.id=' . $act['.id'], true);
-                                $API->read(false);
-                                $dropped_sessions++;
-                            }
-                        }
-                    }
-
-                    // 4. Update DB router status only (keep customer status 'Active'; Inactive is separate)
-                    if ($updateStmt) {
-                        $cid = (int)$customer['id'];
-                        $updateStmt->bind_param("i", $cid);
-                        $updateStmt->execute();
-                    }
-
-                    $disabled_count++;
-                }
-            } else {
-                $errors[] = "Secret for {$customer['username']} not found on router.";
-            }
+        $eval = expiry_evaluate_customer($customer, $today, true, true);
+        if (!$eval['eligible']) {
+            $skipped_count++;
+            continue;
         }
+        $to_disable[] = $customer;
     }
 }
 
-if ($updateStmt) {
-    $updateStmt->close();
-}
-
-foreach ($routerClients as $API) {
-    $API->disconnect();
-}
+$exec = expiry_disable_customers_on_routers($conn, $to_disable);
 
 echo json_encode([
     'status'           => 'success',
     'message'          => 'Expiry cron execution completed.',
     'processed'        => $processed,
-    'disabled'         => $disabled_count,
-    'dropped_sessions' => $dropped_sessions,
+    'disabled'         => $exec['disabled'],
+    'dropped_sessions' => $exec['dropped_sessions'],
     'skipped'          => $skipped_count,
-    'errors'           => $errors
+    'errors'           => $exec['errors']
 ]);
 ?>

@@ -183,6 +183,13 @@ $company_initials = strtoupper(substr($company_name, 0, 2));
                         </a>
                     </li>
                     <?php endif; ?>
+                    <?php if ((function_exists('is_owner_portal_user') && is_owner_portal_user()) || has_permission('owner_full_access') || has_permission('global_full_access') || has_permission('customer_edit')): ?>
+                    <li class="nav-item mb-1">
+                        <a href="<?php echo $base_path; ?>check_expiry.php" class="nav-link <?php echo (isset($active_menu) && $active_menu == 'check_expiry') ? 'active' : ''; ?>">
+                            <i class="bi bi-calendar-x"></i> <span>Check Expiry</span>
+                        </a>
+                    </li>
+                    <?php endif; ?>
                     <?php endif; ?>
                     <?php if (!$is_manager && has_permission('connection_request_view')): ?>
                     <li class="nav-item mb-1">
