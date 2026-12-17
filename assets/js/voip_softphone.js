@@ -621,6 +621,13 @@
                     session_timers: false
                 });
 
+                // Request desktop notification permission lazily when sound/softphone interacted with
+                if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+                    document.addEventListener('click', function reqNotif() {
+                        try { if (Notification.permission === 'default') Notification.requestPermission().catch(function () {}); } catch (e) {}
+                    }, { once: true, passive: true });
+                }
+
                 ua.on('registered', function () {
                     setRegBadge('registered', 'Registered (' + ext.sip_extension + ')');
                     if (pendingAutoDial) {
@@ -658,6 +665,7 @@
                 ua.on('newRTCSession', function (e) {
                     if (e.originator !== 'remote') return;
                     var session = e.session;
+                    console.info('[VoIP] Incoming SIP INVITE received:', session.remote_identity && session.remote_identity.uri ? session.remote_identity.uri.toString() : '');
                     if (currentSession) {
                         session.terminate({ status_code: 486, reason_phrase: 'Busy Here' });
                         return;
@@ -671,6 +679,16 @@
                     wireSessionEvents(session, 'incoming', remoteUri);
                     startRingtone();
                     onIncomingCall(remoteUri);
+
+                    try {
+                        if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+                            var n = new Notification('Incoming VoIP Call: ' + remoteUri, {
+                                body: dispName ? (dispName + ' is calling...') : 'Click to open softphone and answer',
+                                tag: 'billsoft-voip-incoming'
+                            });
+                            n.onclick = function () { try { window.focus(); n.close(); } catch (err) {} };
+                        }
+                    } catch (err) {}
 
                     if (parseInt(st.auto_answer, 10) === 1) {
                         setTimeout(function () { answerIncoming(); }, 600);
@@ -1122,9 +1140,9 @@
         }
 
         bindUI();
-        // Unlock Web Audio API on first user gesture so incoming calls can ring reliably
-        document.addEventListener('click', ensureAudioCtx, { once: true, passive: true });
-        document.addEventListener('keydown', ensureAudioCtx, { once: true, passive: true });
+        // Keep AudioContext unlocked on user interaction so incoming calls can ring reliably
+        document.addEventListener('click', ensureAudioCtx, { passive: true });
+        document.addEventListener('keydown', ensureAudioCtx, { passive: true });
         init();
 
         function wireDialOrQueue(phone) {
@@ -1143,7 +1161,8 @@
             dial: wireDialOrQueue,
             reconnect: init,
             lookupCustomer: lookupCustomer,
-            hasActiveCall: function () { return !!currentSession; }
+            hasActiveCall: function () { return !!currentSession; },
+            unlockAudio: ensureAudioCtx
         };
     };
 })(window, jQuery);

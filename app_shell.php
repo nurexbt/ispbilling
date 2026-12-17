@@ -203,6 +203,20 @@ if ($rawTo !== '' && strpos($rawTo, '//') !== 0 && !preg_match('/^[a-zA-Z][a-zA-
 
                 // Intercept F5 / Ctrl+R inside inner iframe so softphone stays connected
                 attachRefreshShortcut(iw);
+
+                // Unlock parent Web Audio API when user clicks or types inside inner iframe
+                if (!iw._billsoftAudioUnlockBound) {
+                    iw._billsoftAudioUnlockBound = true;
+                    var unlockParentAudio = function() {
+                        try {
+                            if (window._voipSoftphoneInstance && typeof window._voipSoftphoneInstance.unlockAudio === 'function') {
+                                window._voipSoftphoneInstance.unlockAudio();
+                            }
+                        } catch (err) {}
+                    };
+                    iw.addEventListener('click', unlockParentAudio, { passive: true });
+                    iw.addEventListener('keydown', unlockParentAudio, { passive: true });
+                }
             } catch (e) {}
         });
 
