@@ -22,6 +22,7 @@
         var timerInterval = null;
         var ringInterval = null;
         var ringbackInterval = null;
+        var wsKeepaliveInterval = null;
         var origDocTitle = document.title;
         var titleBlinkInterval = null;
         var audioCtx = null;
@@ -598,6 +599,10 @@
             $extLabel.text(labelPrefix + ext.sip_extension + (ext.display_name ? ' (' + ext.display_name + ')' : ''));
 
             try {
+                if (wsKeepaliveInterval) {
+                    clearInterval(wsKeepaliveInterval);
+                    wsKeepaliveInterval = null;
+                }
                 if (ua) {
                     ua.stop();
                     ua = null;
@@ -630,6 +635,15 @@
 
                 ua.on('registered', function () {
                     setRegBadge('registered', 'Registered (' + ext.sip_extension + ')');
+                    // Send lightweight RFC 5626 double-CRLF keepalive every 25s so NAT/routers don't drop idle WSS sockets
+                    if (wsKeepaliveInterval) clearInterval(wsKeepaliveInterval);
+                    wsKeepaliveInterval = setInterval(function () {
+                        try {
+                            if (socket && typeof socket.isConnected === 'function' && socket.isConnected()) {
+                                socket.send('\r\n\r\n');
+                            }
+                        } catch (err) {}
+                    }, 25000);
                     if (pendingAutoDial) {
                         var toDial = pendingAutoDial;
                         pendingAutoDial = '';
@@ -696,6 +710,22 @@
                 });
 
                 ua.start();
+
+                // Log raw incoming INVITE frames & surface any unexpected pre-session SIP error
+                try {
+                    if (socket && typeof socket.ondata === 'function') {
+                        var origOnData = socket.ondata;
+                        socket.ondata = function (rawData) {
+                            try {
+                                var txt = (typeof rawData === 'string') ? rawData : (rawData ? new TextDecoder().decode(rawData) : '');
+                                if (txt && txt.indexOf('INVITE ') === 0) {
+                                    console.info('[VoIP] Raw WebSocket INVITE received:\n' + txt.split('\r\n').slice(0, 8).join('\n'));
+                                }
+                            } catch (e) {}
+                            return origOnData.call(this, rawData);
+                        };
+                    }
+                } catch (err) {}
             } catch (err) {
                 setRegBadge('error', 'WSS Connection Error');
                 $configWarn.removeClass('d-none').text('WebSocket connection error: ' + err.message);

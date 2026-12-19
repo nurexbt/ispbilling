@@ -182,7 +182,7 @@ if ($employees_result && $employees_result->num_rows > 0) {
                                         <span class="badge bg-light text-primary border border-primary-subtle rounded-pill px-3 py-1" style="font-weight: 600; font-size: 11px;"><?= htmlspecialchars($row['item_name']) ?></span>
                                         <?php if ($is_in_stock): ?>
                                             <span class="badge bg-success text-white" style="font-size: 9px;"><i class="bi bi-check-circle me-1"></i>In Stock</span>
-                                        <?php elseif (!empty($row['return_reason']) && $row['return_reason'] === 'Replace'): ?>
+                                        <?php elseif (!empty($row['return_reason']) && in_array($row['return_reason'], ['Replace', 'Warranty', 'Disconnected Customer'])): ?>
                                             <span class="badge bg-warning text-dark border border-warning-subtle" style="font-size: 9px;"><i class="bi bi-clock-history me-1"></i>Needs Approval</span>
                                         <?php endif; ?>
                                     </div>
@@ -255,7 +255,7 @@ if ($employees_result && $employees_result->num_rows > 0) {
                                                 <i class="bi bi-person-check" style="font-size: 12px;"></i>
                                             </button>
                                         <?php endif; ?>
-                                        <?php if (!empty($row['return_reason']) && in_array($row['return_reason'], ['Replace', 'Warranty'])): ?>
+                                        <?php if (!empty($row['return_reason']) && in_array($row['return_reason'], ['Replace', 'Warranty', 'Disconnected Customer'])): ?>
                                             <button class="btn-action bg-success text-white border-0 btn-approve-return d-flex align-items-center justify-content-center" 
                                                     style="width: 24px; height: 24px; border-radius: 4px;" 
                                                     title="Manager Approval: Add to Store Stock" 

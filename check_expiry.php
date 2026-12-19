@@ -5,10 +5,12 @@ $page_title = 'Check Expiry';
 $page_subtitle = 'Custom billing date range expiry check & router disable';
 include 'includes/header.php';
 
-$canCheckExpiry = (function_exists('is_owner_portal_user') && is_owner_portal_user())
-    || has_permission('owner_full_access')
-    || has_permission('global_full_access')
-    || has_permission('customer_edit');
+$canCheckExpiry = function_exists('can_access_check_expiry')
+    ? can_access_check_expiry()
+    : ((function_exists('is_owner_portal_user') && is_owner_portal_user())
+        || has_permission('owner_full_access')
+        || has_permission('global_full_access')
+        || has_permission('customer_edit'));
 
 if (!$canCheckExpiry) {
     include 'includes/sidebar.php';

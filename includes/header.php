@@ -29,7 +29,9 @@ if (strpos($script_path_hdr, '/owner/') !== false) {
 }
 $portal_disc_url = (strpos($script_path_hdr, '/owner/') !== false)
     ? ($base_path . 'owner/disconnected_customers.php')
-    : ($base_path . 'disconnected_customers.php');
+    : ((strpos($script_path_hdr, '/manager/') !== false)
+        ? ($base_path . 'manager/disconnected_customers.php')
+        : ($base_path . 'disconnected_customers.php'));
 
 if (isset($conn) && $conn instanceof mysqli) {
     $c_res_hdr = $conn->query("SELECT company_name, logo_path FROM company_tbl LIMIT 1");
@@ -229,7 +231,7 @@ $today_ymd_hdr = date('Y-m-d');
                         <a href="<?= htmlspecialchars($portal_customer_url) ?>?stat_filter=today-inactive" class="text-primary fw-semibold text-decoration-none">
                             <i class="bi bi-calendar-x me-1"></i>Today Inactive
                         </a>
-                        <?php if (function_exists('is_owner_portal_user') && is_owner_portal_user()): ?>
+                        <?php if (function_exists('can_access_disconnected_customers') ? can_access_disconnected_customers() : (function_exists('is_owner_portal_user') && is_owner_portal_user())): ?>
                         <a href="<?= htmlspecialchars($portal_disc_url) ?>" class="text-danger fw-semibold text-decoration-none">
                             <i class="bi bi-person-dash me-1"></i>Disconnected List
                         </a>

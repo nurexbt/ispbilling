@@ -176,14 +176,14 @@ $company_initials = strtoupper(substr($company_name, 0, 2));
                             <i class="bi bi-people"></i> <span>Customer</span>
                         </a>
                     </li>
-                    <?php if (function_exists('is_owner_portal_user') && is_owner_portal_user()): ?>
+                    <?php if (function_exists('can_access_disconnected_customers') ? can_access_disconnected_customers() : (function_exists('is_owner_portal_user') && is_owner_portal_user())): ?>
                     <li class="nav-item mb-1">
                         <a href="<?php echo $base_path; ?>disconnected_customers.php" class="nav-link <?php echo (isset($active_menu) && $active_menu == 'disconnected_customers') ? 'active' : ''; ?>">
                             <i class="bi bi-person-dash"></i> <span>Disconnected</span>
                         </a>
                     </li>
                     <?php endif; ?>
-                    <?php if ((function_exists('is_owner_portal_user') && is_owner_portal_user()) || has_permission('owner_full_access') || has_permission('global_full_access') || has_permission('customer_edit')): ?>
+                    <?php if (function_exists('can_access_check_expiry') ? can_access_check_expiry() : ((function_exists('is_owner_portal_user') && is_owner_portal_user()) || has_permission('owner_full_access') || has_permission('global_full_access') || has_permission('customer_edit'))): ?>
                     <li class="nav-item mb-1">
                         <a href="<?php echo $base_path; ?>check_expiry.php" class="nav-link <?php echo (isset($active_menu) && $active_menu == 'check_expiry') ? 'active' : ''; ?>">
                             <i class="bi bi-calendar-x"></i> <span>Check Expiry</span>

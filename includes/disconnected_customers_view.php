@@ -1,6 +1,9 @@
 <?php
-if (!function_exists('is_owner_portal_user') || !is_owner_portal_user()) {
-    echo '<div class="container-fluid p-4"><div class="alert alert-danger shadow-sm border-0"><i class="bi bi-exclamation-triangle-fill me-2"></i> Access Denied: Only Portal Owner is permitted to view Disconnected Customers.</div></div>';
+$canViewDisconnected = function_exists('can_access_disconnected_customers')
+    ? can_access_disconnected_customers()
+    : (function_exists('is_owner_portal_user') && is_owner_portal_user());
+if (!$canViewDisconnected) {
+    echo '<div class="container-fluid p-4"><div class="alert alert-danger shadow-sm border-0"><i class="bi bi-exclamation-triangle-fill me-2"></i> Access Denied: You are not permitted to view Disconnected Customers.</div></div>';
     return;
 }
 
@@ -31,7 +34,7 @@ $list_res = @$conn->query("SELECT d.*,
     ORDER BY d.disconnected_at DESC, d.id DESC");
 if ($list_res) {
     while ($r = $list_res->fetch_assoc()) {
-        if (!empty($r['is_store_onu']) && empty($r['onu_returned'])) {
+        if (empty($r['onu_returned'])) {
             $onu_pending_count++;
         }
         if (empty($r['fiber_returned'])) {
@@ -125,7 +128,7 @@ if ($list_res) {
     </div>
 
     <!-- Disconnected Table Card -->
-    <div class="dashboard-card p-0 border-0 shadow-sm">
+    <div class="dashboard-card p-0 border-0 shadow-sm mb-5">
         <div class="d-flex flex-wrap justify-content-between align-items-center p-3 border-bottom border-slate-100 gap-2">
             <div class="d-flex flex-wrap align-items-center gap-2">
                 <input type="text" id="searchDisconnected" class="toolbar-input" placeholder="Search disconnected customers...">
@@ -146,19 +149,19 @@ if ($list_res) {
             </div>
         </div>
 
-        <div class="p-0 table-responsive">
+        <div class="p-0 customer-table-scroll">
             <table id="disconnectedTable" class="table align-middle mb-0" style="width:100%; border-collapse: collapse;">
                 <thead style="background-color: #F8FAFC;">
                     <tr>
-                        <th class="border-0 text-slate-500" style="font-size: 11px; width: 65px;">Orig ID</th>
-                        <th class="border-0 text-slate-500" style="font-size: 11px;">Client Details</th>
-                        <th class="border-0 text-slate-500" style="font-size: 11px;">Contact</th>
-                        <th class="border-0 text-slate-500" style="font-size: 11px;">Location</th>
-                        <th class="border-0 text-slate-500" style="font-size: 11px;">Service</th>
-                        <th class="border-0 text-slate-500" style="font-size: 11px;">Schedule &amp; Moved</th>
-                        <th class="border-0 text-slate-500" style="font-size: 11px; min-width: 190px;">Return Status</th>
-                        <th class="border-0 text-slate-500" style="font-size: 11px;">Snapshot</th>
-                        <th class="border-0 text-slate-500 text-center" style="font-size: 11px; width: 195px;">Action</th>
+                        <th class="border-0 text-slate-500" style="font-size: 11px; width: 72px;">Orig ID</th>
+                        <th class="border-0 text-slate-500" style="font-size: 11px; width: 16%;">Client Details</th>
+                        <th class="border-0 text-slate-500" style="font-size: 11px; width: 10%;">Contact</th>
+                        <th class="border-0 text-slate-500" style="font-size: 11px; width: 11%;">Location</th>
+                        <th class="border-0 text-slate-500" style="font-size: 11px; width: 13%;">Service</th>
+                        <th class="border-0 text-slate-500" style="font-size: 11px; width: 13%;">Schedule &amp; Moved</th>
+                        <th class="border-0 text-slate-500" style="font-size: 11px; width: 16%;">Return Status</th>
+                        <th class="border-0 text-slate-500" style="font-size: 11px; width: 10%;">Snapshot</th>
+                        <th class="border-0 text-slate-500 text-center" style="font-size: 11px; width: 70px;">Action</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -194,7 +197,7 @@ if ($list_res) {
                             'disconnect_note'         => (string)($r['disconnect_note'] ?? '')
                         ];
                     ?>
-                    <tr data-onu-pending="<?= ($isStoreOnu && !$onuReturned) ? '1' : '0' ?>" data-fiber-pending="<?= !$fiberReturned ? '1' : '0' ?>" data-onu-returned="<?= $onuReturned ? '1' : '0' ?>" data-fiber-returned="<?= $fiberReturned ? '1' : '0' ?>">
+                    <tr data-onu-pending="<?= !$onuReturned ? '1' : '0' ?>" data-fiber-pending="<?= !$fiberReturned ? '1' : '0' ?>" data-onu-returned="<?= $onuReturned ? '1' : '0' ?>" data-fiber-returned="<?= $fiberReturned ? '1' : '0' ?>">
                         <td>
                             <span class="badge bg-light text-slate-700 border border-slate-200 font-monospace" style="font-size: 11px;">#<?= intval($r['original_customer_id']) ?></span>
                         </td>
@@ -243,20 +246,9 @@ if ($list_res) {
                                         <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25" style="font-size: 10px;" title="<?= htmlspecialchars(($r['onu_return_reason'] ?: 'Store') . ($onuReturnedAt ? ' • ' . $onuReturnedAt : '')) ?>">
                                             <i class="bi bi-check-circle-fill me-1"></i>ONU Returned<?= !empty($r['onu_return_reason']) ? ' (' . htmlspecialchars($r['onu_return_reason']) . ')' : '' ?>
                                         </span>
-                                    <?php elseif ($isStoreOnu): ?>
+                                    <?php else: ?>
                                         <span class="badge bg-warning bg-opacity-15 text-warning-emphasis border border-warning border-opacity-50" style="font-size: 10px;">
                                             <i class="bi bi-hourglass-split me-1"></i>ONU: Pending
-                                        </span>
-                                        <button type="button" class="btn btn-sm btn-outline-warning fw-semibold return-disc-onu-btn" data-id="<?= intval($r['id']) ?>" data-name="<?= htmlspecialchars($r['name'], ENT_QUOTES) ?>" data-sn="<?= htmlspecialchars($r['onu_sn'] ?? '', ENT_QUOTES) ?>" style="font-size: 10px; padding: 1px 7px; border-radius: 999px;" title="Process Store ONU Return">
-                                            <i class="bi bi-arrow-return-left me-1"></i>Return ONU
-                                        </button>
-                                    <?php elseif (!empty($r['onu_sn'])): ?>
-                                        <span class="badge bg-light text-slate-600 border border-slate-200" style="font-size: 10px;">
-                                            <i class="bi bi-hdd-network me-1"></i>ONU: Own
-                                        </span>
-                                    <?php else: ?>
-                                        <span class="badge bg-light text-slate-500 border border-slate-200" style="font-size: 10px;">
-                                            ONU: None
                                         </span>
                                     <?php endif; ?>
                                 </div>
@@ -270,9 +262,6 @@ if ($list_res) {
                                         <span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-25" style="font-size: 10px;">
                                             <i class="bi bi-hourglass-split me-1"></i>Fiber: Pending
                                         </span>
-                                        <button type="button" class="btn btn-sm btn-outline-primary fw-semibold return-disc-fiber-btn" data-id="<?= intval($r['id']) ?>" data-name="<?= htmlspecialchars($r['name'], ENT_QUOTES) ?>" style="font-size: 10px; padding: 1px 7px; border-radius: 999px;" title="Mark Drop Fiber Returned">
-                                            <i class="bi bi-bezier2 me-1"></i>Return Fiber
-                                        </button>
                                     <?php endif; ?>
                                 </div>
                             </div>
@@ -282,16 +271,48 @@ if ($list_res) {
                             <div class="text-slate-500" style="font-size: 10.5px;">Paid Total: ৳<?= number_format(floatval($r['total_paid'] ?? 0), 2) ?></div>
                         </td>
                         <td class="text-center">
-                            <div class="d-flex justify-content-center gap-1">
-                                <button type="button" class="btn btn-sm btn-outline-primary view-disconnected-history-btn" data-history="<?= htmlspecialchars(json_encode($histData, JSON_UNESCAPED_UNICODE), ENT_QUOTES) ?>" title="View disconnection timeline &amp; return history" style="font-size: 11px;">
-                                    <i class="bi bi-clock-history"></i> History
+                            <div class="dropdown d-inline-block">
+                                <button type="button" class="btn btn-sm customer-action-btn shadow-sm" data-bs-toggle="dropdown" aria-expanded="false" title="Actions">
+                                    <i class="bi bi-three-dots-vertical"></i>
                                 </button>
-                                <button type="button" class="btn btn-sm btn-outline-success restore-disconnected-btn" data-id="<?= intval($r['id']) ?>" data-name="<?= htmlspecialchars($r['name'], ENT_QUOTES) ?>" title="Restore customer back to active table" style="font-size: 11px;">
-                                    <i class="bi bi-arrow-counterclockwise"></i> Restore
-                                </button>
-                                <button type="button" class="btn btn-sm btn-outline-danger delete-disconnected-btn" data-id="<?= intval($r['id']) ?>" data-name="<?= htmlspecialchars($r['name'], ENT_QUOTES) ?>" title="Delete record permanently" style="font-size: 11px;">
-                                    <i class="bi bi-trash"></i>
-                                </button>
+                                <ul class="dropdown-menu dropdown-menu-end customer-action-dropdown shadow-lg border-0 text-start">
+                                    <li>
+                                        <button type="button" class="dropdown-item cust-act-item act-ledger view-disconnected-history-btn" data-history="<?= htmlspecialchars(json_encode($histData, JSON_UNESCAPED_UNICODE), ENT_QUOTES) ?>">
+                                            <span class="cust-act-ico"><i class="bi bi-clock-history"></i></span>
+                                            <span>History</span>
+                                        </button>
+                                    </li>
+                                    <?php if (!$onuReturned): ?>
+                                    <li>
+                                        <button type="button" class="dropdown-item cust-act-item act-ticket return-disc-onu-btn" data-id="<?= intval($r['id']) ?>" data-name="<?= htmlspecialchars($r['name'], ENT_QUOTES) ?>" data-sn="<?= htmlspecialchars($r['onu_sn'] ?? '', ENT_QUOTES) ?>" data-is-store="<?= $isStoreOnu ? '1' : '0' ?>">
+                                            <span class="cust-act-ico"><i class="bi bi-arrow-return-left"></i></span>
+                                            <span>Return ONU</span>
+                                        </button>
+                                    </li>
+                                    <?php endif; ?>
+                                    <?php if (!$fiberReturned): ?>
+                                    <li>
+                                        <button type="button" class="dropdown-item cust-act-item act-sms return-disc-fiber-btn" data-id="<?= intval($r['id']) ?>" data-name="<?= htmlspecialchars($r['name'], ENT_QUOTES) ?>">
+                                            <span class="cust-act-ico"><i class="bi bi-bezier2"></i></span>
+                                            <span>Return Fiber</span>
+                                        </button>
+                                    </li>
+                                    <?php endif; ?>
+                                    <li>
+                                        <button type="button" class="dropdown-item cust-act-item act-update restore-disconnected-btn" data-id="<?= intval($r['id']) ?>" data-name="<?= htmlspecialchars($r['name'], ENT_QUOTES) ?>">
+                                            <span class="cust-act-ico"><i class="bi bi-arrow-counterclockwise"></i></span>
+                                            <span>Restore</span>
+                                        </button>
+                                    </li>
+                                    <?php if (function_exists('is_owner_portal_user') && is_owner_portal_user()): ?>
+                                    <li>
+                                        <button type="button" class="dropdown-item cust-act-item act-delete delete-disconnected-btn" data-id="<?= intval($r['id']) ?>" data-name="<?= htmlspecialchars($r['name'], ENT_QUOTES) ?>">
+                                            <span class="cust-act-ico"><i class="bi bi-trash"></i></span>
+                                            <span>Delete</span>
+                                        </button>
+                                    </li>
+                                    <?php endif; ?>
+                                </ul>
                             </div>
                         </td>
                     </tr>
@@ -419,37 +440,45 @@ if ($list_res) {
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     var ajaxBase = <?= json_encode($disc_ajax_base) ?>;
-    var discTable = $('#disconnectedTable').DataTable({
-        ordering: false,
-        pageLength: 15
-    });
+    var discTable = null;
 
-    $('#searchDisconnected').on('input', function() {
-        discTable.search(this.value).draw();
-    });
+    $(function() {
+        discTable = $('#disconnectedTable').DataTable({
+            ordering: false,
+            autoWidth: false,
+            pageLength: 10,
+            columnDefs: [
+                { className: 'text-center', targets: [8] }
+            ]
+        });
 
-    $.fn.dataTable.ext.search.push(function(settings, data, dataIndex) {
-        if (!settings.nTable || settings.nTable.id !== 'disconnectedTable') return true;
-        var mode = $('#filterReturnStatus').val();
-        if (!mode) return true;
-        var rowNode = discTable.row(dataIndex).node();
-        if (!rowNode) return true;
-        var $tr = $(rowNode);
-        if (mode === 'onu_pending') return String($tr.attr('data-onu-pending')) === '1';
-        if (mode === 'fiber_pending') return String($tr.attr('data-fiber-pending')) === '1';
-        if (mode === 'all_returned') return String($tr.attr('data-onu-returned')) === '1' && String($tr.attr('data-fiber-returned')) === '1';
-        return true;
+        $('#searchDisconnected').on('keyup search input', function() {
+            if (discTable) discTable.search(this.value).draw();
+        });
+
+        $.fn.dataTable.ext.search.push(function(settings, data, dataIndex) {
+            if (!settings.nTable || settings.nTable.id !== 'disconnectedTable') return true;
+            var mode = $('#filterReturnStatus').val();
+            if (!mode) return true;
+            var rowNode = discTable ? discTable.row(dataIndex).node() : null;
+            if (!rowNode) return true;
+            var $tr = $(rowNode);
+            if (mode === 'onu_pending') return String($tr.attr('data-onu-pending')) === '1';
+            if (mode === 'fiber_pending') return String($tr.attr('data-fiber-pending')) === '1';
+            if (mode === 'all_returned') return String($tr.attr('data-onu-returned')) === '1' && String($tr.attr('data-fiber-returned')) === '1';
+            return true;
+        });
+
+        $('#filterReturnStatus').on('change', function() {
+            syncReturnFilterCards($(this).val());
+            if (discTable) discTable.draw();
+        });
     });
 
     function syncReturnFilterCards(val) {
         $('.disc-filter-card').removeClass('active-filter');
         $('.disc-filter-card[data-filter-card="' + (val || '') + '"]').addClass('active-filter');
     }
-
-    $('#filterReturnStatus').on('change', function() {
-        syncReturnFilterCards($(this).val());
-        discTable.draw();
-    });
 
     $(document).on('click', '.disc-filter-card', function() {
         var target = String($(this).attr('data-filter-card') || '');
@@ -465,24 +494,62 @@ document.addEventListener('DOMContentLoaded', function() {
     $(document).on('click', '.return-disc-onu-btn', function() {
         var discId = $(this).data('id');
         var name = $(this).data('name') || '';
-        var onuSn = $(this).data('sn') || '';
+        var onuSn = String($(this).attr('data-sn') || '').trim();
+        var isStoreOnu = String($(this).attr('data-is-store') || '0') === '1';
+
+        var cleanCurrentSn = (onuSn && onuSn.toLowerCase().indexOf('customer-') !== 0) ? onuSn : '';
+        var snSourceBadge = '';
+        var snInputAttrs = '';
+        var snValue = '';
+        var snHelpText = '';
+
+        if (isStoreOnu && onuSn) {
+            snSourceBadge = '<span class="badge bg-primary-subtle text-primary border border-primary-subtle" style="font-size:10px;"><i class="bi bi-shop me-1"></i>Assigned from Store</span>';
+            snInputAttrs = 'readonly';
+            snValue = onuSn;
+            snHelpText = 'Matched with Store Inventory. Submitting will send to Store for Manager Approval.';
+        } else if (cleanCurrentSn !== '') {
+            snSourceBadge = '<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle" style="font-size:10px;"><i class="bi bi-hdd-network me-1"></i>Current ONU SN (Not in Store)</span>';
+            snValue = cleanCurrentSn;
+            snHelpText = 'Not matched in Store yet. This current ONU SN will be queued in Store for Manager Approval.';
+        } else {
+            snSourceBadge = '<span class="badge bg-secondary-subtle text-secondary border" style="font-size:10px;"><i class="bi bi-pencil-square me-1"></i>No ONU SN Recorded</span>';
+            snValue = '';
+            snHelpText = 'Enter or scan the collected ONU SN below to queue it in Store for Manager Approval.';
+        }
+
+        var esc = function(s) { return $('<div>').text(s == null ? '' : String(s)).html(); };
 
         Swal.fire({
-            title: '<span style="font-size:15px;">Return Store ONU</span>',
+            title: '<span style="font-size:15px;">Return ONU</span>',
             html:
                 '<div class="text-start" style="font-size:12.5px;">' +
-                    '<div class="p-2 mb-2 rounded-3 border bg-light">' +
-                        '<div class="fw-semibold text-slate-800">' + $('<div>').text(name).html() + '</div>' +
-                        '<div class="text-slate-500" style="font-size:11px;">Store ONU SN: <code>' + $('<div>').text(onuSn).html() + '</code></div>' +
+                    '<div class="p-2 mb-2.5 rounded-3 border bg-light d-flex justify-content-between align-items-center flex-wrap gap-1">' +
+                        '<div class="fw-semibold text-slate-800">' + esc(name) + '</div>' +
+                        snSourceBadge +
                     '</div>' +
-                    '<label class="form-label fw-semibold text-slate-700 mb-1" style="font-size:11.5px;">Return Reason <span class="text-danger">*</span></label>' +
-                    '<select id="swalPostOnuReason" class="form-select form-select-sm shadow-none mb-2">' +
-                        '<option value="Disconnected Customer" selected>Disconnected Customer (Add to In Stock)</option>' +
-                        '<option value="Replace">Replace (Manager Stock Approval)</option>' +
-                        '<option value="Warranty">Warranty</option>' +
-                        '<option value="Damage">Damage</option>' +
-                    '</select>' +
-                    '<input type="text" id="swalPostOnuReplaceId" class="form-control form-control-sm shadow-none d-none" placeholder="Replacement Item ID/Barcode (optional)...">' +
+                    '<label class="form-label fw-semibold text-slate-700 mb-1.5" style="font-size:11.5px;">Select ONU Return Option <span class="text-danger">*</span></label>' +
+                    '<div class="p-2 rounded-3 border bg-light mb-2.5">' +
+                        '<div class="form-check mb-2">' +
+                            '<input class="form-check-input" type="radio" name="swalDiscOnuMode" id="discOnuOptStore" value="return_to_store" checked style="cursor:pointer;">' +
+                            '<label class="form-check-label fw-semibold text-success" for="discOnuOptStore" style="cursor:pointer;">' +
+                                '<i class="bi bi-box-seam me-1"></i> Return ONU to Store (Manager Approval)' +
+                            '</label>' +
+                            '<div class="text-slate-500 ms-4" style="font-size:10.5px;">Sends ONU to Store as Needs Approval for Manager to add to Stock.</div>' +
+                        '</div>' +
+                        '<div class="form-check">' +
+                            '<input class="form-check-input" type="radio" name="swalDiscOnuMode" id="discOnuOptOwn" value="customer_own" style="cursor:pointer;">' +
+                            '<label class="form-check-label fw-semibold text-slate-700" for="discOnuOptOwn" style="cursor:pointer;">' +
+                                '<i class="bi bi-person-check me-1"></i> Customer Own / Not Returned' +
+                            '</label>' +
+                            '<div class="text-slate-500 ms-4" style="font-size:10.5px;">ONU belongs to customer or was not collected back to Store.</div>' +
+                        '</div>' +
+                    '</div>' +
+                    '<div id="swalDiscOnuSnWrap">' +
+                        '<label class="form-label fw-semibold text-slate-700 mb-1" style="font-size:11.5px;">ONU Serial / Barcode <span class="text-danger">*</span></label>' +
+                        '<input type="text" id="swalDiscOnuSnInput" class="form-control form-control-sm font-monospace shadow-none mb-1" value="' + esc(snValue) + '" placeholder="Enter / scan ONU SN..." ' + snInputAttrs + '>' +
+                        '<div class="text-slate-500" style="font-size:10.5px;">' + esc(snHelpText) + '</div>' +
+                    '</div>' +
                 '</div>',
             showCancelButton: true,
             confirmButtonText: '<i class="bi bi-arrow-return-left me-1"></i>Confirm ONU Return',
@@ -490,23 +557,24 @@ document.addEventListener('DOMContentLoaded', function() {
             cancelButtonText: 'Cancel',
             reverseButtons: true,
             didOpen: function(popupEl) {
-                $(popupEl).on('change', '#swalPostOnuReason', function() {
-                    if ($(this).val() === 'Replace') {
-                        $(popupEl).find('#swalPostOnuReplaceId').removeClass('d-none');
+                $(popupEl).on('change', 'input[name="swalDiscOnuMode"]', function() {
+                    if ($(this).val() === 'return_to_store') {
+                        $(popupEl).find('#swalDiscOnuSnWrap').removeClass('d-none');
                     } else {
-                        $(popupEl).find('#swalPostOnuReplaceId').addClass('d-none').val('');
+                        $(popupEl).find('#swalDiscOnuSnWrap').addClass('d-none');
                     }
                 });
             },
             preConfirm: function() {
-                var reason = $('#swalPostOnuReason').val() || '';
-                if (!reason) {
-                    Swal.showValidationMessage('Please select an ONU return reason.');
+                var mode = $('input[name="swalDiscOnuMode"]:checked').val() || 'return_to_store';
+                var sn = $.trim($('#swalDiscOnuSnInput').val() || '');
+                if (mode === 'return_to_store' && !sn) {
+                    Swal.showValidationMessage('Please enter an ONU SN / Barcode to return to Store.');
                     return false;
                 }
                 return {
-                    reason: reason,
-                    replaceId: $('#swalPostOnuReplaceId').val() || ''
+                    mode: mode,
+                    onu_sn: sn
                 };
             }
         }).then(function(res) {
@@ -517,8 +585,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 data: {
                     id: discId,
                     return_type: 'onu',
-                    onu_return_reason: res.value.reason,
-                    onu_replace_new_id: res.value.replaceId
+                    onu_return_mode: res.value.mode,
+                    onu_sn: res.value.onu_sn
                 },
                 dataType: 'json',
                 success: function(r) {

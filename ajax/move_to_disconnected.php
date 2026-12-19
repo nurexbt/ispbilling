@@ -14,11 +14,14 @@ require_once __DIR__ . '/../includes/auth.php';
 
 header('Content-Type: application/json');
 
-if (!function_exists('is_owner_portal_user') || !is_owner_portal_user()) {
+$canManageDisc = function_exists('can_access_disconnected_customers')
+    ? can_access_disconnected_customers()
+    : (function_exists('is_owner_portal_user') && is_owner_portal_user());
+if (!$canManageDisc) {
     http_response_code(403);
     echo json_encode([
         'status' => 'error',
-        'message' => 'Access Denied: Only Portal Owner is permitted to move customers to the Disconnected table.'
+        'message' => 'Access Denied: You are not permitted to move customers to the Disconnected table.'
     ]);
     exit;
 }

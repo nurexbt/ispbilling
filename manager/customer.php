@@ -190,6 +190,9 @@ $expired_clients = intval($stats['expired_customers'] ?? 0);
                     <i class="bi bi-cloud-upload text-success" id="syncPortalRouterIcon"></i> <span id="syncPortalRouterText">Portal to Router</span>
                 </button>
                 <?php endif; ?>
+                <?php if (function_exists('can_access_disconnected_customers') ? can_access_disconnected_customers() : (function_exists('is_owner_portal_user') && is_owner_portal_user())): ?>
+                <a href="disconnected_customers.php" class="btn btn-sm btn-white border-slate-200 shadow-sm d-flex align-items-center gap-1" style="font-size: 12px; font-weight: 500; color: #b91c1c;" title="View manually disconnected customers"><i class="bi bi-person-dash"></i> Disconnected</a>
+                <?php endif; ?>
                 <button class="btn btn-sm btn-white border-slate-200 shadow-sm d-flex align-items-center gap-1" type="button" data-bs-toggle="offcanvas" data-bs-target="#filterOffcanvas" style="font-size: 12px; font-weight: 500; color: #475569;">
                     <i class="bi bi-funnel"></i> Filter
                 </button>
@@ -603,7 +606,7 @@ $expired_clients = intval($stats['expired_customers'] ?? 0);
                 <i class="bi bi-calendar-x"></i>
                 <strong id="inactiveDateValueDisplay">-</strong>
             </div>
-            <?php if (function_exists('is_owner_portal_user') && is_owner_portal_user()): ?>
+            <?php if (function_exists('can_access_disconnected_customers') ? can_access_disconnected_customers() : (function_exists('is_owner_portal_user') && is_owner_portal_user())): ?>
             <button type="button" id="btnLedgerMoveDisconnected" class="d-none btn btn-sm btn-outline-danger ledger-btn-move" title="Manually move this inactive customer to Disconnected table">
                 <i class="bi bi-box-arrow-right"></i> Move
             </button>

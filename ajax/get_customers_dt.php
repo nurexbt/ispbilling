@@ -294,7 +294,7 @@ while ($row = $result->fetch_assoc()) {
     $canLedger    = has_permission('customer_ledger');
     $canSupport   = has_permission('support_ticket_view');
     $canSms       = has_permission('customer_view') || has_permission('sms_view') || $canEdit || $canLedger;
-    $isOwnerUser  = function_exists('is_owner_portal_user') ? is_owner_portal_user() : false;
+    $isOwnerUser  = function_exists('can_access_disconnected_customers') ? can_access_disconnected_customers() : (function_exists('is_owner_portal_user') ? is_owner_portal_user() : false);
     $payableAmt   = max(0, round((float)($row['previous_due'] ?? 0) - (float)($row['advance_payment'] ?? 0), 2));
     $smsBtnAttrs  = 'data-id="' . $row['id'] . '"'
                   . ' data-name="' . htmlspecialchars($row['name'] ?? '', ENT_QUOTES) . '"'

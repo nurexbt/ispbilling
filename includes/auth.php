@@ -85,6 +85,44 @@ function is_owner_portal_user() {
     return false;
 }
 
+function can_access_disconnected_customers() {
+    if (is_owner_portal_user()) {
+        return true;
+    }
+    $role = strtolower(trim($_SESSION['role_name'] ?? ''));
+    if ($role === 'manager') {
+        return true;
+    }
+    if (isset($_SESSION['permissions'])) {
+        $perms = $_SESSION['permissions'];
+        if (is_string($perms)) {
+            $perms = json_decode($perms, true);
+        }
+        if (is_array($perms) && (
+            !empty($perms['manager_full_access'])
+            || !empty($perms['global_full_access'])
+            || !empty($perms['disconnected_customers_view'])
+        )) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function can_access_check_expiry() {
+    if (is_owner_portal_user()) {
+        return true;
+    }
+    $role = strtolower(trim($_SESSION['role_name'] ?? ''));
+    if ($role === 'manager') {
+        return true;
+    }
+    return has_permission('owner_full_access')
+        || has_permission('manager_full_access')
+        || has_permission('global_full_access')
+        || has_permission('customer_edit');
+}
+
 function can_manage_sms_gateway() {
     if (is_owner_portal_user()) {
         return true;
