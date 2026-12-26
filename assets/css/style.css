@@ -1106,25 +1106,302 @@ table.dataTable.table-hover > tbody > tr:hover > * {
 .flatpickr-calendar {
     z-index: 1085 !important;
 }
+.flatpickr-calendar.promise-fp-calendar {
+    width: 318px !important;
+    border-radius: 16px !important;
+    border: 1px solid rgba(226, 232, 240, 0.95) !important;
+    background: #ffffff !important;
+    box-shadow: 0 24px 50px -10px rgba(15, 23, 42, 0.28), 0 8px 20px -4px rgba(245, 158, 11, 0.16) !important;
+    overflow: visible !important;
+    z-index: 1090 !important;
+}
+.flatpickr-calendar.promise-fp-calendar::before,
+.flatpickr-calendar.promise-fp-calendar::after {
+    content: "";
+    position: absolute;
+    left: var(--fp-arrow-left, 220px);
+    transform: translateX(-50%);
+    pointer-events: none;
+    border-style: solid;
+    right: auto !important;
+    margin: 0 !important;
+}
+.flatpickr-calendar.promise-fp-calendar::before {
+    top: -16px;
+    border-width: 8px;
+    border-color: transparent transparent #f59e0b transparent;
+}
+.flatpickr-calendar.promise-fp-calendar::after {
+    top: -14px;
+    border-width: 7px;
+    border-color: transparent transparent #f59e0b transparent;
+}
+.fp-promise-hdr {
+    background: linear-gradient(135deg, #f59e0b 0%, #ea580c 100%);
+    color: #ffffff;
+    padding: 12px 14px 10px;
+    border-radius: 15px 15px 0 0;
+}
+.fp-hdr-ico {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.22);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    flex-shrink: 0;
+}
+.fp-hdr-title {
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.15;
+    letter-spacing: 0.1px;
+}
+.fp-hdr-sub {
+    font-size: 10px;
+    opacity: 0.9;
+    line-height: 1.2;
+}
+.fp-promise-preview {
+    display: inline-flex;
+    align-items: center;
+    background: rgba(255, 255, 255, 0.2);
+    border: 1px solid rgba(255, 255, 255, 0.32);
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.2px;
+}
+.promise-fp-calendar .flatpickr-months {
+    background: #fffbeb !important;
+    border-radius: 0 !important;
+    padding: 6px 8px 4px !important;
+    border-bottom: 1px solid #fde68a;
+}
+.promise-fp-calendar .flatpickr-month,
+.promise-fp-calendar .flatpickr-current-month,
+.promise-fp-calendar .flatpickr-next-month,
+.promise-fp-calendar .flatpickr-prev-month {
+    color: #92400e !important;
+    fill: #92400e !important;
+}
+.promise-fp-calendar .flatpickr-prev-month,
+.promise-fp-calendar .flatpickr-next-month {
+    top: 6px !important;
+    padding: 5px 8px !important;
+    border-radius: 8px;
+}
+.promise-fp-calendar .flatpickr-prev-month:hover,
+.promise-fp-calendar .flatpickr-next-month:hover {
+    background: #fde68a;
+}
+.promise-fp-calendar .flatpickr-current-month .flatpickr-monthDropdown-months,
+.promise-fp-calendar .flatpickr-current-month input.cur-year {
+    color: #78350f !important;
+    font-weight: 700 !important;
+    font-size: 13px !important;
+}
+.promise-fp-calendar .flatpickr-weekdays {
+    background: #ffffff !important;
+    padding-top: 4px;
+}
+.promise-fp-calendar .flatpickr-weekday {
+    color: #64748b !important;
+    font-size: 10.5px !important;
+    font-weight: 700 !important;
+}
+.promise-fp-calendar .flatpickr-days {
+    width: 316px !important;
+    padding: 2px 6px 6px;
+}
+.promise-fp-calendar .dayContainer {
+    width: 304px !important;
+    min-width: 304px !important;
+    max-width: 304px !important;
+}
+.promise-fp-calendar .flatpickr-day {
+    height: 34px !important;
+    line-height: 34px !important;
+    max-width: 40px !important;
+    border-radius: 9px !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    color: #334155;
+}
+.promise-fp-calendar .flatpickr-day.today {
+    border: 1.5px solid #f59e0b !important;
+    background: #fffbeb !important;
+    color: #b45309 !important;
+}
+.promise-fp-calendar .flatpickr-day.selected,
+.promise-fp-calendar .flatpickr-day.selected:hover {
+    background: linear-gradient(135deg, #f59e0b 0%, #ea580c 100%) !important;
+    border-color: #ea580c !important;
+    color: #ffffff !important;
+    box-shadow: 0 4px 10px rgba(234, 88, 12, 0.3) !important;
+}
+.promise-fp-calendar .flatpickr-day:hover {
+    background: #fef3c7 !important;
+    border-color: #fbbf24 !important;
+    color: #92400e !important;
+}
+.fp-promise-presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    padding: 7px 10px;
+    background: #f8fafc;
+    border-top: 1px solid #f1f5f9;
+    border-bottom: 1px solid #f1f5f9;
+}
+.fp-preset-chip {
+    flex: 1 1 auto;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #334155;
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 3px 7px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    white-space: nowrap;
+}
+.fp-preset-chip:hover,
+.fp-preset-chip.active {
+    background: #fffbeb;
+    border-color: #f59e0b;
+    color: #b45309;
+    box-shadow: 0 1px 4px rgba(245, 158, 11, 0.2);
+}
+.promise-fp-calendar .flatpickr-time {
+    background: #ffffff !important;
+    border-top: none !important;
+    padding: 6px 12px !important;
+    height: auto !important;
+    max-height: none !important;
+    line-height: 34px !important;
+}
+.promise-fp-calendar .flatpickr-time input {
+    font-size: 14px !important;
+    font-weight: 700 !important;
+    color: #0f172a !important;
+    border-radius: 8px;
+}
+.promise-fp-calendar .flatpickr-time input:hover,
+.promise-fp-calendar .flatpickr-time .flatpickr-am-pm:hover,
+.promise-fp-calendar .flatpickr-time input:focus,
+.promise-fp-calendar .flatpickr-time .flatpickr-am-pm:focus {
+    background: #fffbeb !important;
+}
+.promise-fp-calendar .flatpickr-time .flatpickr-am-pm {
+    font-weight: 700 !important;
+    font-size: 12px !important;
+    color: #b45309 !important;
+    background: #fef3c7;
+    border-radius: 8px;
+    margin-left: 4px;
+    height: 32px;
+    line-height: 32px;
+}
 .flatpickr-promise-footer {
     display: flex;
     justify-content: space-between;
     align-items: center;
     gap: 8px;
-    padding: 8px 10px;
+    padding: 9px 12px;
     border-top: 1px solid #e2e8f0;
     background: #f8fafc;
-    border-radius: 0 0 12px 12px;
+    border-radius: 0 0 15px 15px;
 }
-.flatpickr-promise-footer .fp-promise-cancel,
+.flatpickr-promise-footer .fp-promise-cancel {
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 5px 12px;
+    border-radius: 8px;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    color: #475569;
+}
+.flatpickr-promise-footer .fp-promise-cancel:hover {
+    background: #f1f5f9;
+}
 .flatpickr-promise-footer .fp-promise-apply {
-    font-size: 11px;
-    padding: 4px 10px;
-    border-radius: 7px;
+    flex: 1;
+    font-size: 11.5px;
+    font-weight: 700;
+    padding: 6px 14px;
+    border-radius: 8px;
+    border: none;
+    color: #ffffff;
+    background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28);
+}
+.flatpickr-promise-footer .fp-promise-apply:hover {
+    filter: brightness(1.06);
+}
+[data-bs-theme="dark"] .flatpickr-calendar.promise-fp-calendar {
+    background: #0f172a !important;
+    border-color: #334155 !important;
+}
+[data-bs-theme="dark"] .promise-fp-calendar .flatpickr-months {
+    background: #1e293b !important;
+    border-bottom-color: #334155;
+}
+[data-bs-theme="dark"] .promise-fp-calendar .flatpickr-month,
+[data-bs-theme="dark"] .promise-fp-calendar .flatpickr-current-month .flatpickr-monthDropdown-months,
+[data-bs-theme="dark"] .promise-fp-calendar .flatpickr-current-month input.cur-year,
+[data-bs-theme="dark"] .promise-fp-calendar .flatpickr-prev-month,
+[data-bs-theme="dark"] .promise-fp-calendar .flatpickr-next-month {
+    color: #fcd34d !important;
+    fill: #fcd34d !important;
+}
+[data-bs-theme="dark"] .promise-fp-calendar .flatpickr-weekdays,
+[data-bs-theme="dark"] .promise-fp-calendar .flatpickr-days,
+[data-bs-theme="dark"] .promise-fp-calendar .flatpickr-time {
+    background: #0f172a !important;
+}
+[data-bs-theme="dark"] .promise-fp-calendar .flatpickr-day {
+    color: #e2e8f0;
+}
+[data-bs-theme="dark"] .promise-fp-calendar .flatpickr-day.today {
+    background: rgba(245, 158, 11, 0.16) !important;
+    color: #fcd34d !important;
+}
+[data-bs-theme="dark"] .fp-promise-presets {
+    background: #1e293b;
+    border-color: #334155;
+}
+[data-bs-theme="dark"] .fp-preset-chip {
+    background: #0f172a;
+    border-color: #334155;
+    color: #cbd5e1;
+}
+[data-bs-theme="dark"] .fp-preset-chip:hover,
+[data-bs-theme="dark"] .fp-preset-chip.active {
+    background: rgba(245, 158, 11, 0.18);
+    border-color: #f59e0b;
+    color: #fcd34d;
+}
+[data-bs-theme="dark"] .promise-fp-calendar .flatpickr-time input,
+[data-bs-theme="dark"] .promise-fp-calendar .flatpickr-time .flatpickr-time-separator {
+    color: #f8fafc !important;
+}
+[data-bs-theme="dark"] .promise-fp-calendar .flatpickr-time .flatpickr-am-pm {
+    background: rgba(245, 158, 11, 0.2);
+    color: #fcd34d !important;
 }
 [data-bs-theme="dark"] .flatpickr-promise-footer {
     background: #1e293b;
     border-top-color: #334155;
+}
+[data-bs-theme="dark"] .flatpickr-promise-footer .fp-promise-cancel {
+    background: #0f172a;
+    border-color: #334155;
+    color: #cbd5e1;
 }
 
 /* Enhanced Ticket Category Dropdown */

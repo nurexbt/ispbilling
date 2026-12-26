@@ -785,6 +785,55 @@ window.BillsoftPromisePicker = (function() {
             var startToday = new Date();
             startToday.setHours(0, 0, 0, 0);
             var modalContainer = document.getElementById('ledgerModal');
+            var pillEl = document.getElementById('promiseDatePill');
+
+            function updateLivePreview(instance, dateObj) {
+                if (!instance || !instance.calendarContainer) return;
+                var $preview = $(instance.calendarContainer).find('.fp-promise-preview');
+                if (!$preview.length) return;
+                var d = dateObj || (instance.selectedDates && instance.selectedDates[0]) || null;
+                if (d && !isNaN(d.getTime())) {
+                    var dp = d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+                    var tp = d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
+                    $preview.html('<i class="bi bi-alarm me-1"></i>' + dp + ' &bull; ' + tp);
+                } else {
+                    $preview.html('<i class="bi bi-alarm me-1"></i>Select date &amp; time');
+                }
+            }
+
+            function positionCalendarUnderPill(instance) {
+                if (!instance || !instance.calendarContainer) return;
+                var pill = document.getElementById('promiseDatePill');
+                if (!pill) return;
+                var cal = instance.calendarContainer;
+                var rect = pill.getBoundingClientRect();
+                var vw = window.innerWidth || document.documentElement.clientWidth || 1200;
+                var vh = window.innerHeight || document.documentElement.clientHeight || 800;
+
+                cal.style.position = 'fixed';
+                cal.style.right = 'auto';
+                cal.style.bottom = 'auto';
+                cal.style.margin = '0';
+
+                var calW = cal.offsetWidth || 318;
+                var calH = cal.offsetHeight || 430;
+
+                var left = rect.left + (rect.width / 2) - (calW * 0.72);
+                if (left + calW > vw - 12) left = vw - calW - 12;
+                if (left < 12) left = 12;
+
+                var top = rect.bottom + 10;
+                if (top + calH > vh - 10) {
+                    top = Math.max(10, vh - calH - 10);
+                }
+
+                cal.style.left = Math.round(left) + 'px';
+                cal.style.top = Math.round(top) + 'px';
+
+                var pillCenterX = rect.left + (rect.width / 2);
+                var arrowLeft = Math.max(22, Math.min(calW - 22, Math.round(pillCenterX - left)));
+                cal.style.setProperty('--fp-arrow-left', arrowLeft + 'px');
+            }
 
             window._promisePicker = flatpickr('#ledgerPromiseDateInput', {
                 enableTime: true,
@@ -796,27 +845,94 @@ window.BillsoftPromisePicker = (function() {
                 disableMobile: true,
                 dateFormat: 'Y-m-d H:i',
                 appendTo: modalContainer || document.body,
+                positionElement: pillEl || undefined,
+                position: 'below right',
                 onReady: function(selectedDates, dateStr, instance) {
-                    if (!instance.calendarContainer || $(instance.calendarContainer).find('.flatpickr-promise-footer').length) return;
-                    var $footer = $('<div class="flatpickr-promise-footer"></div>');
-                    var $cancelBtn = $('<button type="button" class="btn btn-xs btn-light border fp-promise-cancel">Cancel</button>');
-                    var $applyBtn = $('<button type="button" class="btn btn-xs btn-primary fw-semibold fp-promise-apply"><i class="bi bi-check2 me-1"></i>Apply Date &amp; Time</button>');
-                    $cancelBtn.on('click', function(e) {
-                        e.stopPropagation();
-                        confirmedAction = 'cancel';
-                        instance.close();
-                    });
-                    $applyBtn.on('click', function(e) {
-                        e.stopPropagation();
-                        confirmedAction = 'apply';
-                        instance.close();
-                    });
-                    $footer.append($cancelBtn, $applyBtn);
-                    instance.calendarContainer.appendChild($footer[0]);
+                    var cal = instance.calendarContainer;
+                    if (!cal) return;
+                    cal.classList.add('promise-fp-calendar');
+
+                    if (!$(cal).find('.fp-promise-hdr').length) {
+                        var $hdr = $(
+                            '<div class="fp-promise-hdr">' +
+                                '<div class="d-flex align-items-center justify-content-between gap-2">' +
+                                    '<div class="d-flex align-items-center gap-2">' +
+                                        '<span class="fp-hdr-ico"><i class="bi bi-calendar2-check-fill"></i></span>' +
+                                        '<div>' +
+                                            '<div class="fp-hdr-title">Promise Deadline</div>' +
+                                            '<div class="fp-hdr-sub">Auto-expires router if unpaid at time</div>' +
+                                        '</div>' +
+                                    '</div>' +
+                                '</div>' +
+                                '<div class="fp-promise-preview mt-2"><i class="bi bi-alarm me-1"></i>Select date &amp; time</div>' +
+                            '</div>'
+                        );
+                        $(cal).prepend($hdr);
+                    }
+
+                    if (!$(cal).find('.fp-promise-presets').length) {
+                        var $presets = $(
+                            '<div class="fp-promise-presets">' +
+                                '<button type="button" class="fp-preset-chip" data-preset="plus2h">+2 Hrs</button>' +
+                                '<button type="button" class="fp-preset-chip" data-preset="today8pm">Today 8 PM</button>' +
+                                '<button type="button" class="fp-preset-chip" data-preset="todayEnd">Tonight 11:55 PM</button>' +
+                                '<button type="button" class="fp-preset-chip" data-preset="tom6pm">Tomorrow 6 PM</button>' +
+                            '</div>'
+                        );
+                        $presets.on('click', '.fp-preset-chip', function(e) {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            var kind = $(this).data('preset');
+                            var now = new Date();
+                            var target = new Date();
+                            if (kind === 'plus2h') {
+                                target = new Date(now.getTime() + 2 * 3600000);
+                            } else if (kind === 'today8pm') {
+                                target.setHours(20, 0, 0, 0);
+                                if (target.getTime() <= now.getTime()) target.setDate(target.getDate() + 1);
+                            } else if (kind === 'todayEnd') {
+                                target.setHours(23, 55, 0, 0);
+                                if (target.getTime() <= now.getTime()) target.setDate(target.getDate() + 1);
+                            } else if (kind === 'tom6pm') {
+                                target.setDate(target.getDate() + 1);
+                                target.setHours(18, 0, 0, 0);
+                            }
+                            userInteracted = true;
+                            $presets.find('.fp-preset-chip').removeClass('active');
+                            $(this).addClass('active');
+                            instance.setDate(target, true);
+                            updateLivePreview(instance, target);
+                        });
+                        var $timeWrap = $(cal).find('.flatpickr-time');
+                        if ($timeWrap.length) {
+                            $timeWrap.before($presets);
+                        } else {
+                            $(cal).append($presets);
+                        }
+                    }
+
+                    if (!$(cal).find('.flatpickr-promise-footer').length) {
+                        var $footer = $('<div class="flatpickr-promise-footer"></div>');
+                        var $cancelBtn = $('<button type="button" class="btn fp-promise-cancel">Cancel</button>');
+                        var $applyBtn = $('<button type="button" class="btn fp-promise-apply"><i class="bi bi-check2-circle me-1"></i>Apply Deadline</button>');
+                        $cancelBtn.on('click', function(e) {
+                            e.stopPropagation();
+                            confirmedAction = 'cancel';
+                            instance.close();
+                        });
+                        $applyBtn.on('click', function(e) {
+                            e.stopPropagation();
+                            confirmedAction = 'apply';
+                            instance.close();
+                        });
+                        $footer.append($cancelBtn, $applyBtn);
+                        cal.appendChild($footer[0]);
+                    }
                 },
                 onOpen: function(selectedDates, dateStr, instance) {
                     confirmedAction = false;
                     userInteracted = false;
+                    $(instance.calendarContainer).find('.fp-preset-chip').removeClass('active');
                     var cur = parsePromiseDate(currentSaved);
                     if (!cur) {
                         var def = new Date();
@@ -825,12 +941,31 @@ window.BillsoftPromisePicker = (function() {
                             def = new Date(Date.now() + 3600000);
                         }
                         instance.setDate(def, false);
+                        updateLivePreview(instance, def);
+                    } else {
+                        updateLivePreview(instance, cur);
+                    }
+                    positionCalendarUnderPill(instance);
+                    if (typeof requestAnimationFrame === 'function') {
+                        requestAnimationFrame(function() { positionCalendarUnderPill(instance); });
+                    }
+                    $(window).off('resize.billsoftPromisePos').on('resize.billsoftPromisePos', function() {
+                        positionCalendarUnderPill(instance);
+                    });
+                    if (modalContainer) {
+                        $(modalContainer).off('scroll.billsoftPromisePos').on('scroll.billsoftPromisePos', function() {
+                            positionCalendarUnderPill(instance);
+                        });
                     }
                 },
-                onChange: function() {
+                onChange: function(selectedDates, dateStr, instance) {
                     userInteracted = true;
+                    updateLivePreview(instance, selectedDates && selectedDates[0]);
                 },
                 onClose: function(selectedDates) {
+                    $(window).off('resize.billsoftPromisePos');
+                    if (modalContainer) $(modalContainer).off('scroll.billsoftPromisePos');
+
                     if (confirmedAction === 'cancel') {
                         setFromServer(currentSaved);
                         confirmedAction = false;
