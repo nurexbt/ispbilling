@@ -43,15 +43,19 @@ $filterRouter    = trim($_POST['filter_router']     ?? '');   // 'Enabled' | 'Di
 $filterNid       = trim($_POST['filter_nid']        ?? '');   // 'Yes'(missing) | 'No' | ''
 $filterSpecial   = trim($_POST['filter_special']    ?? '');   // 'Yes' | 'No' | ''
 $filterStatus    = trim($_POST['filter_status']     ?? '');   // 'Inactive' | 'Active' | ''
-$filterFreeConn  = trim($_POST['filter_free_conn']  ?? '');   // 'Yes' | 'No' | ''
-$filterOverdue   = trim($_POST['filter_overdue']    ?? '');   // 'Yes' | 'No' | ''
-$filterExpired   = trim($_POST['filter_expired']    ?? '');   // 'Yes' | 'No' | ''
-$filterExpireDay = trim($_POST['filter_expire_day'] ?? '');   // '0'..'7' | '0-7' | ''
-$filterDateFrom  = trim($_POST['filter_date_from']  ?? '');
-$filterDateTo    = trim($_POST['filter_date_to']    ?? '');
-$statFilter      = trim($_POST['stat_filter']       ?? '');   // 'status-paid' | 'status-unpaid' | 'pppoe-disabled' | 'status-inactive' | 'expired-disabled' | 'special-user' | ''
+$filterFreeConn        = trim($_POST['filter_free_conn']        ?? '');   // 'Yes' | 'No' | ''
+$filterOverdue         = trim($_POST['filter_overdue']          ?? '');   // 'Yes' | 'No' | ''
+$filterExpired         = trim($_POST['filter_expired']          ?? '');   // 'Yes' | 'No' | ''
+$filterThisMonthUnpaid = trim($_POST['filter_this_month_unpaid'] ?? '');  // 'Yes' | 'No' | ''
+$filterExpireDay       = trim($_POST['filter_expire_day']       ?? '');   // '0'..'7' | '0-7' | ''
+$filterDateFrom        = trim($_POST['filter_date_from']        ?? '');
+$filterDateTo          = trim($_POST['filter_date_to']          ?? '');
+$statFilter            = trim($_POST['stat_filter']             ?? '');   // 'status-paid' | 'status-unpaid' | 'pppoe-disabled' | 'status-inactive' | 'expired-disabled' | 'special-user' | 'this-month-unpaid' | ''
 
 $expiredDisabledSql = "(c.pppoe_status = 'disable' AND (COALESCE(c.advance_payment, 0) - COALESCE(c.previous_due, 0)) < 0 AND c.billing_date IS NOT NULL AND c.billing_date < CURDATE() AND (c.promise_date IS NULL OR c.promise_date <= NOW()) AND COALESCE(c.is_special_user, 0) = 0)";
+$thisMonthUnpaidSql = function_exists('customer_this_month_unpaid_sql')
+    ? customer_this_month_unpaid_sql('c')
+    : "EXISTS (SELECT 1 FROM invoice_tbl inv WHERE inv.customer_id = c.id AND inv.billing_month IN ('" . date('Y-m') . "', '" . date('F-Y') . "') AND LOWER(COALESCE(inv.status, 'Unpaid')) != 'paid' AND (COALESCE(inv.amount, 0) - COALESCE(inv.paid_amount, 0) - COALESCE(inv.discount, 0)) > 0.009)";
 $expiryFilter    = trim($_POST['expiry_filter']     ?? '');   // 'today' | 'tomorrow' | 'next7days' | ''
 $actionMode      = trim($_POST['action_mode']       ?? 'dropdown'); // 'dropdown' | 'ledger_only' | 'buttons'
 
@@ -83,6 +87,8 @@ if ($statFilter === 'status-paid') {
     $where[] = '(COALESCE(c.package_price, 0) - COALESCE(c.discount, 0)) <= 0';
 } elseif ($statFilter === 'expired-disabled') {
     $where[] = $expiredDisabledSql;
+} elseif ($statFilter === 'this-month-unpaid') {
+    $where[] = $thisMonthUnpaidSql;
 }
 
 if ($expiryFilter === 'today') {
@@ -141,6 +147,12 @@ if ($filterExpired === 'Yes') {
     $where[] = "NOT {$expiredDisabledSql}";
 }
 
+if ($filterThisMonthUnpaid === 'Yes') {
+    $where[] = $thisMonthUnpaidSql;
+} elseif ($filterThisMonthUnpaid === 'No') {
+    $where[] = "NOT {$thisMonthUnpaidSql}";
+}
+
 if ($filterExpireDay === '0-7') {
     $where[] = 'c.billing_date BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 7 DAY)';
 } elseif ($filterExpireDay !== '' && preg_match('/^[0-7]$/', $filterExpireDay)) {
@@ -174,17 +186,40 @@ $baseJoin = "FROM customer_tbl c
 $totalRes = $conn->query("SELECT COUNT(*) AS cnt FROM customer_tbl");
 $totalRecords = $totalRes ? intval($totalRes->fetch_assoc()['cnt']) : 0;
 
-// Filtered count
-$countSql = "SELECT COUNT(*) AS cnt $baseJoin WHERE $whereStr";
-if ($params) {
-    $stmt = $conn->prepare($countSql);
-    $stmt->bind_param($types, ...$params);
-    $stmt->execute();
-    $filteredRecords = intval($stmt->get_result()->fetch_assoc()['cnt']);
-    $stmt->close();
-} else {
-    $filteredRecords = intval($conn->query($countSql)->fetch_assoc()['cnt']);
+// Filtered count & aggregate amounts across ALL matching customers
+$curYm    = date('Y-m');
+$curAltYm = date('F-Y');
+$aggSql = "SELECT
+        COUNT(*) AS cnt,
+        COALESCE(SUM(GREATEST(0, COALESCE(c.previous_due, 0) - COALESCE(c.advance_payment, 0))), 0) AS net_due_total,
+        COALESCE(SUM(GREATEST(0, COALESCE(c.package_price, 0) - COALESCE(c.discount, 0))), 0) AS package_total,
+        COALESCE(SUM(COALESCE(tm.unpaid_amt, 0)), 0) AS this_month_unpaid_total
+    $baseJoin
+    LEFT JOIN (
+        SELECT customer_id,
+               SUM(GREATEST(0, COALESCE(amount, 0) - COALESCE(paid_amount, 0) - COALESCE(discount, 0))) AS unpaid_amt
+        FROM invoice_tbl
+        WHERE billing_month IN (?, ?)
+          AND LOWER(COALESCE(status, 'Unpaid')) != 'paid'
+          AND (COALESCE(amount, 0) - COALESCE(paid_amount, 0) - COALESCE(discount, 0)) > 0.009
+        GROUP BY customer_id
+    ) tm ON tm.customer_id = c.id
+    WHERE $whereStr";
+
+$aggParams = array_merge([$curYm, $curAltYm], $params);
+$aggTypes  = 'ss' . $types;
+$aggStmt = $conn->prepare($aggSql);
+$aggRow = null;
+if ($aggStmt) {
+    $aggStmt->bind_param($aggTypes, ...$aggParams);
+    $aggStmt->execute();
+    $aggRow = $aggStmt->get_result()->fetch_assoc();
+    $aggStmt->close();
 }
+$filteredRecords             = intval($aggRow['cnt'] ?? 0);
+$filteredDueTotal            = round(floatval($aggRow['net_due_total'] ?? 0), 2);
+$filteredPackageTotal        = round(floatval($aggRow['package_total'] ?? 0), 2);
+$filteredThisMonthUnpaidTotal = round(floatval($aggRow['this_month_unpaid_total'] ?? 0), 2);
 
 // Data query
 $dataSql = "SELECT c.*, a.area_name, s.subarea_name, h.device_name AS router_name, p.given_name AS package_name,
@@ -362,5 +397,12 @@ echo json_encode([
     'draw'            => $draw,
     'recordsTotal'    => $totalRecords,
     'recordsFiltered' => $filteredRecords,
+    'summary'         => [
+        'count'                   => $filteredRecords,
+        'total_records'           => $totalRecords,
+        'net_due_total'           => $filteredDueTotal,
+        'this_month_unpaid_total' => $filteredThisMonthUnpaidTotal,
+        'package_total'           => $filteredPackageTotal,
+    ],
     'data'            => $data,
 ]);

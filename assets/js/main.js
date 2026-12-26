@@ -1619,3 +1619,140 @@ window.billsoftAfterCustomerUpdate = function(res, ajaxBase) {
         $('#customerIndividualSmsModal').modal('show');
     });
 })();
+
+// Shared Customer Filter Result Summary Bar (Live Count & Amount across all customer.php portals)
+(function() {
+    function fmtMoney(n) {
+        return '৳' + Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function escHtml(s) {
+        return String(s == null ? '' : s)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
+
+    function collectActiveLabels(params) {
+        var labels = [];
+        var statMap = {
+            'status-paid': 'Paid Client',
+            'status-unpaid': 'Unpaid Client',
+            'pppoe-disabled': 'Disabled (PPPoE)',
+            'status-inactive': 'Inactive',
+            'today-inactive': 'Today Inactive',
+            'special-user': 'Special Client',
+            'free-connection': 'Free Client',
+            'expired-disabled': 'Expired (Disabled)',
+            'this-month-unpaid': 'This Month Bill Unpaid'
+        };
+        if (params.stat_filter) {
+            labels.push(statMap[params.stat_filter] || params.stat_filter);
+        }
+        if (params.expiry_filter) {
+            var expMap = { today: 'Today Expired', tomorrow: 'Tomorrow Expired', next7days: 'Next 7 Days Expired' };
+            labels.push(expMap[params.expiry_filter] || params.expiry_filter);
+        }
+        if (params.filter_billing) labels.push('Billing: ' + params.filter_billing);
+        if (params.filter_router) labels.push('Router: ' + params.filter_router);
+        if (params.filter_nid) labels.push('NID Missing: ' + params.filter_nid);
+        if (params.filter_special) labels.push('Special: ' + params.filter_special);
+        if (params.filter_status) labels.push('Status: ' + params.filter_status);
+        if (params.filter_free_conn) labels.push('Free: ' + params.filter_free_conn);
+        if (params.filter_overdue) labels.push('Overdue: ' + params.filter_overdue);
+        if (params.filter_expired) labels.push('Expired: ' + params.filter_expired);
+        if (params.filter_this_month_unpaid) labels.push('This Month Unpaid: ' + params.filter_this_month_unpaid);
+        if (params.filter_expire_day !== undefined && params.filter_expire_day !== '') {
+            labels.push('Expire Day: ' + (params.filter_expire_day === '0-7' ? '0-7 Days' : ('Day ' + params.filter_expire_day)));
+        }
+        if (params.filter_date_from || params.filter_date_to) {
+            labels.push('Date: ' + (params.filter_date_from || '...') + ' to ' + (params.filter_date_to || '...'));
+        }
+        var searchVal = params.search && params.search.value ? $.trim(params.search.value) : '';
+        if (searchVal) labels.push('Search: "' + searchVal + '"');
+        return labels;
+    }
+
+    function ensureSummaryBar() {
+        var $bar = $('#customerFilterSummaryBar');
+        if ($bar.length) return $bar;
+        var $scroll = $('#customerTable').closest('.customer-table-scroll');
+        if (!$scroll.length) return $();
+        $bar = $('<div id="customerFilterSummaryBar" class="customer-filter-summary-bar"></div>');
+        $scroll.before($bar);
+        return $bar;
+    }
+
+    var lastAjaxParams = {};
+
+    $(document).on('preXhr.dt', '#customerTable', function(e, settings, data) {
+        if ($('#thisMonthUnpaidNeuSwitch').length && $('#thisMonthUnpaidNeuSwitch').attr('data-filtered') === 'true') {
+            data.filter_this_month_unpaid = $('#thisMonthUnpaidNeuSwitch').is(':checked') ? 'Yes' : 'No';
+        }
+        lastAjaxParams = $.extend({}, data);
+    });
+
+    $(document).on('xhr.dt', '#customerTable', function(e, settings, json) {
+        if (!json || !json.summary) return;
+        var s = json.summary;
+        var $bar = ensureSummaryBar();
+        if (!$bar.length) return;
+
+        var labels = collectActiveLabels(lastAjaxParams);
+        var isFiltered = labels.length > 0;
+        var isThisMonthMode = (lastAjaxParams.stat_filter === 'this-month-unpaid' || lastAjaxParams.filter_this_month_unpaid === 'Yes');
+
+        var badgeHtml = '';
+        if (isFiltered) {
+            badgeHtml += '<span class="cfs-status-pill is-active"><i class="bi bi-funnel-fill me-1"></i>Filtered:</span>';
+            labels.slice(0, 4).forEach(function(lbl) {
+                badgeHtml += '<span class="cfs-tag">' + escHtml(lbl) + '</span>';
+            });
+            if (labels.length > 4) {
+                badgeHtml += '<span class="cfs-tag">+' + (labels.length - 4) + ' more</span>';
+            }
+            badgeHtml += '<button type="button" id="cfsClearAllBtn" class="cfs-clear-btn" title="Clear all filters"><i class="bi bi-x-circle me-1"></i>Clear</button>';
+        } else {
+            badgeHtml += '<span class="cfs-status-pill"><i class="bi bi-people-fill me-1"></i>All Customers Summary</span>';
+        }
+
+        var metricsHtml =
+            '<div class="cfs-metrics">' +
+                '<div class="cfs-metric">' +
+                    '<span class="cfs-m-lbl">Customers</span>' +
+                    '<span class="cfs-m-val text-primary">' + Number(s.count || 0).toLocaleString() +
+                        (s.total_records ? ' <small class="cfs-m-sub">/ ' + Number(s.total_records).toLocaleString() + '</small>' : '') +
+                    '</span>' +
+                '</div>' +
+                '<div class="cfs-metric ' + (isThisMonthMode ? 'is-highlight-pink' : '') + '">' +
+                    '<span class="cfs-m-lbl">This Month Bill Unpaid</span>' +
+                    '<span class="cfs-m-val" style="color:#be185d;">' + fmtMoney(s.this_month_unpaid_total) + '</span>' +
+                '</div>' +
+                '<div class="cfs-metric">' +
+                    '<span class="cfs-m-lbl">Total Unpaid Due</span>' +
+                    '<span class="cfs-m-val text-danger">' + fmtMoney(s.net_due_total) + '</span>' +
+                '</div>' +
+                '<div class="cfs-metric">' +
+                    '<span class="cfs-m-lbl">Monthly Package Bill</span>' +
+                    '<span class="cfs-m-val text-success">' + fmtMoney(s.package_total) + '</span>' +
+                '</div>' +
+            '</div>';
+
+        $bar.html('<div class="cfs-left">' + badgeHtml + '</div>' + metricsHtml);
+    });
+
+    $(document).on('click', '#cfsClearAllBtn', function() {
+        $('#searchCustomer').val('');
+        if ($('#customerFilterForm').length) $('#customerFilterForm')[0].reset();
+        $('.filter-switch-checkbox').attr('data-filtered', 'false');
+        $('#filterExpireDay').val('');
+        var $dt = $('#customerTable').DataTable();
+        if ($dt) $dt.search('');
+        if ($('.customer-stat-card.active-filter').length) {
+            $('.customer-stat-card[data-filter=""]').trigger('click');
+        } else if ($dt) {
+            $dt.draw();
+        }
+    });
+})();

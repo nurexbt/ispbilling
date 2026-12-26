@@ -35,6 +35,9 @@ $today_inactive_clients = intval($b_stats['today_inactive_customers'] ?? 0);
 $special_clients = intval($b_stats['special_customers'] ?? 0);
 $free_clients = intval($b_stats['free_customers'] ?? 0);
 $expired_clients = intval($b_stats['expired_customers'] ?? 0);
+$tm_unpaid_summary = function_exists('get_this_month_unpaid_bill_summary') ? get_this_month_unpaid_bill_summary($conn) : ['count' => 0, 'amount' => 0.0];
+$this_month_unpaid_clients = $tm_unpaid_summary['count'];
+$this_month_unpaid_amount  = $tm_unpaid_summary['amount'];
 
 // Fetch Areas for Edit form
 $areas_list = [];
@@ -128,7 +131,7 @@ if ($host_res) { while($r = $host_res->fetch_assoc()){ $hosts_list[] = $r; } }
                 </div>
             </div>
         </div>
-        <div class="col-12 col-md-6 col-xl">
+        <div class="col-6 col-md-4 col-xl">
             <div class="dashboard-card p-3 d-flex align-items-center border-0 shadow-sm customer-stat-card h-100" data-filter="expired-disabled" title="Click to filter customers disabled for unpaid billing after expiry date" style="border-left: 4px solid #ea580c !important; border-radius: 12px; background: linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%); cursor: pointer;">
                 <div class="bg-white rounded-circle d-flex justify-content-center align-items-center shadow-sm me-3 flex-shrink-0" style="width: 44px; height: 44px;">
                     <i class="bi bi-hourglass-bottom fs-5" style="color: #ea580c;"></i>
@@ -136,6 +139,20 @@ if ($host_res) { while($r = $host_res->fetch_assoc()){ $hosts_list[] = $r; } }
                 <div class="overflow-hidden">
                     <div class="text-slate-500 mb-1 text-truncate" style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">Expired (Disabled)</div>
                     <div class="fw-bold text-truncate" style="font-size: 22px; color: #c2410c; line-height: 1;"><?= number_format($expired_clients) ?></div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-4 col-xl">
+            <div class="dashboard-card p-3 d-flex align-items-center border-0 shadow-sm customer-stat-card h-100" data-filter="this-month-unpaid" title="Click to filter customers with unpaid generated bill for <?= htmlspecialchars(date('M Y')) ?>" style="border-left: 4px solid #be185d !important; border-radius: 12px; background: linear-gradient(135deg, #fdf2f8 0%, #fce7f3 100%); cursor: pointer;">
+                <div class="bg-white rounded-circle d-flex justify-content-center align-items-center shadow-sm me-3 flex-shrink-0" style="width: 44px; height: 44px;">
+                    <i class="bi bi-receipt-cutoff fs-5" style="color: #be185d;"></i>
+                </div>
+                <div class="overflow-hidden">
+                    <div class="text-slate-500 mb-1 text-truncate" style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">This Month Unpaid</div>
+                    <div class="d-flex align-items-baseline gap-1 flex-wrap">
+                        <span class="fw-bold text-truncate" style="font-size: 22px; color: #9d174d; line-height: 1;"><?= number_format($this_month_unpaid_clients) ?></span>
+                        <span class="badge bg-white border border-danger-subtle fw-bold" style="font-size: 10px; padding: 2px 6px; color: #be185d;">৳<?= number_format($this_month_unpaid_amount, 0) ?></span>
+                    </div>
                 </div>
             </div>
         </div>
@@ -951,6 +968,29 @@ if ($host_res) { while($r = $host_res->fetch_assoc()){ $hosts_list[] = $r; } }
                             <input type="checkbox" id="expiredNeuSwitch" class="simple-switch-checkbox filter-switch-checkbox" data-filtered="false">
                             <span class="simple-switch-text text-left" style="letter-spacing: 0px;">No</span>
                             <label for="expiredNeuSwitch" class="simple-switch-label"><div class="simple-switch-knob"></div></label>
+                            <span class="simple-switch-text text-right" style="letter-spacing: 0px;">Yes</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-2 mb-3">
+            <!-- This Month Bill Unpaid -->
+            <div class="col-12">
+                <div class="filter-card">
+                    <div class="d-flex align-items-center justify-content-between mb-2">
+                        <div class="d-flex align-items-center gap-2">
+                            <div class="filter-icon-box" style="background: #fce7f3; color: #be185d;"><i class="bi bi-receipt-cutoff"></i></div>
+                            <div>
+                                <h6 class="m-0 text-slate-700" style="font-size: 11px; font-weight: 700;">This Month Bill Unpaid</h6>
+                                <small class="text-slate-400" style="font-size: 10px;">Unpaid generated bill in <?= htmlspecialchars(date('M Y')) ?></small>
+                            </div>
+                        </div>
+                        <div class="simple-switch-container" style="width: 110px;">
+                            <input type="checkbox" id="thisMonthUnpaidNeuSwitch" class="simple-switch-checkbox filter-switch-checkbox" data-filtered="false">
+                            <span class="simple-switch-text text-left" style="letter-spacing: 0px;">No</span>
+                            <label for="thisMonthUnpaidNeuSwitch" class="simple-switch-label"><div class="simple-switch-knob"></div></label>
                             <span class="simple-switch-text text-right" style="letter-spacing: 0px;">Yes</span>
                         </div>
                     </div>

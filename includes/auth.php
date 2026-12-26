@@ -123,6 +123,48 @@ function can_access_check_expiry() {
         || has_permission('customer_edit');
 }
 
+function customer_this_month_unpaid_sql($cust_alias = 'c') {
+    $ym = date('Y-m');
+    $altYm = date('F-Y');
+    $idCol = ($cust_alias !== '' ? $cust_alias . '.' : '') . 'id';
+    return "EXISTS (
+        SELECT 1 FROM invoice_tbl inv
+        WHERE inv.customer_id = {$idCol}
+          AND inv.billing_month IN ('{$ym}', '{$altYm}')
+          AND LOWER(COALESCE(inv.status, 'Unpaid')) != 'paid'
+          AND (COALESCE(inv.amount, 0) - COALESCE(inv.paid_amount, 0) - COALESCE(inv.discount, 0)) > 0.009
+    )";
+}
+
+function get_this_month_unpaid_bill_summary($conn) {
+    $count = 0;
+    $amount = 0.0;
+    if (!($conn instanceof mysqli)) {
+        return ['count' => $count, 'amount' => $amount];
+    }
+    $ym = date('Y-m');
+    $altYm = date('F-Y');
+    $stmt = @$conn->prepare("SELECT
+            COUNT(DISTINCT inv.customer_id) AS unpaid_customers,
+            COALESCE(SUM(GREATEST(0, COALESCE(inv.amount, 0) - COALESCE(inv.paid_amount, 0) - COALESCE(inv.discount, 0))), 0) AS unpaid_amount
+        FROM invoice_tbl inv
+        INNER JOIN customer_tbl c ON inv.customer_id = c.id
+        WHERE inv.billing_month IN (?, ?)
+          AND LOWER(COALESCE(inv.status, 'Unpaid')) != 'paid'
+          AND (COALESCE(inv.amount, 0) - COALESCE(inv.paid_amount, 0) - COALESCE(inv.discount, 0)) > 0.009");
+    if ($stmt) {
+        $stmt->bind_param("ss", $ym, $altYm);
+        $stmt->execute();
+        $res = $stmt->get_result();
+        if ($res && ($row = $res->fetch_assoc())) {
+            $count = intval($row['unpaid_customers'] ?? 0);
+            $amount = round(floatval($row['unpaid_amount'] ?? 0), 2);
+        }
+        $stmt->close();
+    }
+    return ['count' => $count, 'amount' => $amount];
+}
+
 function can_manage_sms_gateway() {
     if (is_owner_portal_user()) {
         return true;
