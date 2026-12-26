@@ -1,5 +1,6 @@
 <?php
 require_once '../includes/db.php';
+require_once '../includes/collection_period_helper.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     echo "Invalid request method.";
@@ -29,7 +30,8 @@ if (!$is_manager) {
 $collector_handovers = [];
 $total_from_collectors = 0;
 if ($is_manager) {
-    $ho_stmt = $conn->prepare("SELECT id, handover_date, amount, processor_name, for_date FROM collector_handover_tbl WHERE received_by = ? AND DATE(handover_date) = ? ORDER BY handover_date DESC");
+    $ho_eff_expr = collection_handover_effective_date_expr();
+    $ho_stmt = $conn->prepare("SELECT id, handover_date, amount, processor_name, for_date FROM collector_handover_tbl WHERE received_by = ? AND {$ho_eff_expr} = ? ORDER BY handover_date DESC");
     $ho_stmt->bind_param("ss", $processed_by, $date);
     $ho_stmt->execute();
     $ho_res = $ho_stmt->get_result();
@@ -40,6 +42,7 @@ if ($is_manager) {
     $ho_stmt->close();
 }
 
+$real_pay_sql = collection_real_payment_sql('p');
 $query = "SELECT 
     p.payment_date,
     p.created_at,
@@ -50,7 +53,7 @@ $query = "SELECT
     c.username AS pppoe_username
   FROM payment_tbl p
   LEFT JOIN customer_tbl c ON p.customer_id = c.id
-  WHERE p.processed_by = ? AND DATE(p.payment_date) = ?
+  WHERE p.processed_by = ? AND DATE(p.payment_date) = ? AND {$real_pay_sql}
   ORDER BY p.created_at DESC, p.id DESC";
 
 $stmt = $conn->prepare($query);

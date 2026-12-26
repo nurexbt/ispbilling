@@ -20,11 +20,14 @@ require_once '../includes/collection_period_helper.php';
 $period = resolve_collection_period($_GET, $conn);
 $filter_date_from = ($period['mode'] === 'custom_range') ? $period['date_from'] : '';
 $filter_date_to   = ($period['mode'] === 'custom_range') ? $period['date_to'] : '';
+$collect_period_for_date = (!$period['is_current_month'] && !empty($period['date_to']) && $period['date_to'] < date('Y-m-d')) ? $period['date_to'] : '';
+$real_pay_sql = collection_real_payment_sql();
+$ho_eff_expr  = collection_handover_effective_date_expr();
 
-// Build payment query
+// Build payment query (exclude internal 'Adjust' advance balance auto-adjustments)
 $params = [];
 $types = "";
-$where_clauses = array_merge(["1=1"], build_period_date_sql("payment_date", $period, $params, $types, false));
+$where_clauses = array_merge(["1=1", $real_pay_sql], build_period_date_sql("payment_date", $period, $params, $types, false));
 $where_sql = implode(" AND ", $where_clauses);
 
 $query = "SELECT 
@@ -42,10 +45,10 @@ if (!empty($params)) {
 $stmt->execute();
 $result = $stmt->get_result();
 
-// Fetch handovers
+// Fetch handovers strictly for this period (using for_date fallback to DATE(handover_date))
 $ho_params = [];
 $ho_types = "";
-$ho_where_clauses = array_merge(["1=1"], build_period_date_sql("handover_date", $period, $ho_params, $ho_types, true));
+$ho_where_clauses = array_merge(["1=1"], build_period_date_sql($ho_eff_expr, $period, $ho_params, $ho_types, false, true));
 $ho_where_sql = implode(" AND ", $ho_where_clauses);
 
 $ho_query = "SELECT processor_name, SUM(amount) as total FROM collector_handover_tbl WHERE $ho_where_sql GROUP BY processor_name";
@@ -378,7 +381,7 @@ $cur_month_totals = $period['is_current_month']
             
             $('#collectProcessorName').val(processor);
             $('#collectProcessorDisplay').val(processor);
-            $('#collectForDate').val(''); // Empty for general handover
+            $('#collectForDate').val($(this).data('for-date') || <?= json_encode($collect_period_for_date) ?>);
             $('#collectDueAmount').val(due);
             $('#collectInputAmount').val(due);
             $('#collectInputAmount').attr('max', due);

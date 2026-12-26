@@ -33,6 +33,8 @@ if (!$is_manager_ledger) {
 }
 
 $period = resolve_collection_period($_POST, $conn);
+$real_pay_sql = collection_real_payment_sql();
+$ho_eff_expr  = collection_handover_effective_date_expr();
 
 $date_records = [];
 $total_collected = 0;
@@ -40,11 +42,11 @@ $total_from_collectors = 0;
 $total_direct = 0;
 
 if ($is_manager_ledger) {
-    // 1. Collections received by manager from collectors
+    // 1. Collections received by manager from collectors (attributed strictly to collection month via for_date fallback)
     $ho_in_params = [$processed_by];
     $ho_in_types = "s";
-    $ho_in_conds = array_merge(["received_by = ?"], build_period_date_sql("handover_date", $period, $ho_in_params, $ho_in_types, true));
-    $stmt1 = $conn->prepare("SELECT DATE(handover_date) as c_date, SUM(amount) as total_amount FROM collector_handover_tbl WHERE " . implode(" AND ", $ho_in_conds) . " GROUP BY DATE(handover_date)");
+    $ho_in_conds = array_merge(["received_by = ?"], build_period_date_sql($ho_eff_expr, $period, $ho_in_params, $ho_in_types, false, true));
+    $stmt1 = $conn->prepare("SELECT {$ho_eff_expr} as c_date, SUM(amount) as total_amount FROM collector_handover_tbl WHERE " . implode(" AND ", $ho_in_conds) . " GROUP BY c_date");
     $stmt1->bind_param($ho_in_types, ...$ho_in_params);
     $stmt1->execute();
     $res1 = $stmt1->get_result();
@@ -68,10 +70,10 @@ if ($is_manager_ledger) {
     }
     $stmt1->close();
 
-    // 2. Direct customer collections by manager
+    // 2. Direct customer collections by manager (exclude 'Adjust' advance balance auto-adjustments)
     $dir_params = [$processed_by];
     $dir_types = "s";
-    $dir_conds = array_merge(["processed_by = ?"], build_period_date_sql("payment_date", $period, $dir_params, $dir_types, false));
+    $dir_conds = array_merge(["processed_by = ?", $real_pay_sql], build_period_date_sql("payment_date", $period, $dir_params, $dir_types, false));
     $stmt2 = $conn->prepare("SELECT DATE(payment_date) as c_date, SUM(amount) as total_amount FROM payment_tbl WHERE " . implode(" AND ", $dir_conds) . " GROUP BY DATE(payment_date)");
     $stmt2->bind_param($dir_types, ...$dir_params);
     $stmt2->execute();
@@ -96,10 +98,10 @@ if ($is_manager_ledger) {
     }
     $stmt2->close();
 } else {
-    // Standard collector query
+    // Standard collector query (exclude 'Adjust' advance balance auto-adjustments)
     $col_params = [$processed_by];
     $col_types = "s";
-    $col_conds = array_merge(["processed_by = ?"], build_period_date_sql("payment_date", $period, $col_params, $col_types, false));
+    $col_conds = array_merge(["processed_by = ?", $real_pay_sql], build_period_date_sql("payment_date", $period, $col_params, $col_types, false));
     $col_query = "SELECT 
         DATE(payment_date) as c_date,
         SUM(amount) as total_amount
@@ -128,14 +130,15 @@ if ($is_manager_ledger) {
     $col_stmt->close();
 }
 
-// Fetch Handovers
+// Fetch Handovers (strictly attributed to effective period date: COALESCE(for_date, DATE(handover_date)))
 $ho_out_params = [$processed_by];
 $ho_out_types = "s";
-$ho_out_conds = array_merge(["processor_name = ?"], build_period_date_sql("handover_date", $period, $ho_out_params, $ho_out_types, true));
+$ho_out_conds = array_merge(["processor_name = ?"], build_period_date_sql($ho_eff_expr, $period, $ho_out_params, $ho_out_types, false, true));
 $ho_query = "SELECT 
     id,
     for_date,
     handover_date,
+    {$ho_eff_expr} AS effective_date,
     amount,
     received_by
   FROM collector_handover_tbl
@@ -153,10 +156,11 @@ while($row = $ho_res->fetch_assoc()){
     $handovers[] = $row;
     $total_handover += $row['amount'];
     
-    // Deduct from date_records if for_date exists
-    if (!empty($row['for_date']) && isset($date_records[$row['for_date']])) {
-        $date_records[$row['for_date']]['handover'] += $row['amount'];
-        $date_records[$row['for_date']]['due'] -= $row['amount'];
+    // Deduct from date_records using effective date so handover stays matched to its day/month
+    $match_date = !empty($row['for_date']) ? $row['for_date'] : (!empty($row['effective_date']) ? $row['effective_date'] : '');
+    if ($match_date !== '' && isset($date_records[$match_date])) {
+        $date_records[$match_date]['handover'] += $row['amount'];
+        $date_records[$match_date]['due'] = max(0, $date_records[$match_date]['due'] - $row['amount']);
     }
 }
 $ho_stmt->close();
@@ -164,7 +168,16 @@ $ho_stmt->close();
 // Sort date records descending
 krsort($date_records);
 
-$due = max(0, $total_collected - $total_handover);
+// Strictly separate month-by-month breakdown (previous month collections/dues never carry into next month)
+$monthly_breakdown = get_processor_monthly_breakdown($conn, $processed_by, $is_manager_ledger, ($period['mode'] === 'month_year' ? [] : $period));
+$due = 0.0;
+if (in_array($period['mode'], ['year_only', 'month_all_years', 'all_time'], true) && count($monthly_breakdown) > 0) {
+    foreach ($monthly_breakdown as $mb) {
+        $due += $mb['due'];
+    }
+} else {
+    $due = max(0, $total_collected - $total_handover);
+}
 
 $cur_month_info = $period['is_current_month']
     ? [
@@ -229,7 +242,7 @@ $post_is_mgr_ldg = $is_manager_ledger ? 1 : 0;
 </div>
 
 <!-- Summary Cards -->
-<div class="row g-3 mb-4">
+<div class="row g-3 mb-3">
     <div class="col-12 col-md-4">
         <div class="p-3 rounded shadow-sm d-flex align-items-center" style="background-color: #f0f9ff; border: 1px solid #bae6fd; border-left: 4px solid #38bdf8;">
             <div class="bg-white rounded-circle d-flex justify-content-center align-items-center shadow-sm me-3" style="width: 44px; height: 44px;">
@@ -264,6 +277,63 @@ $post_is_mgr_ldg = $is_manager_ledger ? 1 : 0;
         </div>
     </div>
 </div>
+
+<?php if (count($monthly_breakdown) > 0): ?>
+<!-- Separate Month-Wise Ledger Summary -->
+<div class="mb-3 border rounded-3 overflow-hidden" style="border-color: #e2e8f0 !important;">
+    <div class="d-flex flex-wrap justify-content-between align-items-center px-3 py-2 bg-light border-bottom" style="border-color: #e2e8f0 !important;">
+        <span class="fw-bold text-slate-700" style="font-size: 12px;">
+            <i class="bi bi-calendar-range text-primary me-1"></i> Month-Wise Separate Summary (No Previous Month Carryover)
+        </span>
+        <span class="text-slate-500" style="font-size: 10.5px;">Click any month to view its isolated ledger</span>
+    </div>
+    <div class="table-responsive" style="max-height: 175px; overflow-y: auto;">
+        <table class="table table-sm align-middle table-hover mb-0" style="font-size: 11.5px;">
+            <thead class="bg-white" style="position: sticky; top: 0; z-index: 1; border-bottom: 1px solid #e2e8f0;">
+                <tr>
+                    <th class="border-0 text-slate-500 ps-3">Month</th>
+                    <?php if ($is_manager_ledger): ?>
+                    <th class="border-0 text-slate-500 text-end">From Collectors</th>
+                    <th class="border-0 text-slate-500 text-end">Direct</th>
+                    <?php endif; ?>
+                    <th class="border-0 text-slate-500 text-end">Collected</th>
+                    <th class="border-0 text-slate-500 text-end">Handed Over</th>
+                    <th class="border-0 text-slate-500 text-end">Month Due</th>
+                    <th class="border-0 text-slate-500 text-center pe-3" style="width: 90px;">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php
+                    $active_ym = ($period['mode'] === 'month_year') ? ($period['year'] . '-' . $period['month']) : '';
+                    foreach ($monthly_breakdown as $mb):
+                        $is_active_row = ($active_ym !== '' && $active_ym === $mb['ym']);
+                ?>
+                <tr class="<?= $is_active_row ? 'table-primary' : '' ?>">
+                    <td class="ps-3 fw-semibold text-slate-800">
+                        <?= htmlspecialchars($mb['label']) ?>
+                        <?php if ($is_active_row): ?>
+                            <span class="badge bg-primary ms-1" style="font-size: 9px;">Viewing</span>
+                        <?php endif; ?>
+                    </td>
+                    <?php if ($is_manager_ledger): ?>
+                    <td class="text-end text-slate-600">৳<?= number_format($mb['from_collectors'], 2) ?></td>
+                    <td class="text-end text-slate-600">৳<?= number_format($mb['direct'], 2) ?></td>
+                    <?php endif; ?>
+                    <td class="text-end fw-bold" style="color: #0284c7;">৳<?= number_format($mb['collected'], 2) ?></td>
+                    <td class="text-end fw-bold" style="color: #16a34a;">৳<?= number_format($mb['handed_over'], 2) ?></td>
+                    <td class="text-end fw-bold" style="color: #e11d48;">৳<?= number_format($mb['due'], 2) ?></td>
+                    <td class="text-center pe-3">
+                        <button type="button" class="btn btn-xs <?= $is_active_row ? 'btn-primary' : 'btn-outline-primary' ?> py-0 px-2 ledger-quick-period-btn" data-month="<?= htmlspecialchars($mb['month']) ?>" data-year="<?= htmlspecialchars($mb['year']) ?>" style="font-size: 10.5px;">
+                            <?= $is_active_row ? 'Selected' : 'View' ?>
+                        </button>
+                    </td>
+                </tr>
+                <?php endforeach; ?>
+            </tbody>
+        </table>
+    </div>
+</div>
+<?php endif; ?>
 
 
 <div class="row g-3">

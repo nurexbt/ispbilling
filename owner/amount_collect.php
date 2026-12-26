@@ -21,6 +21,9 @@ require_once '../includes/collection_period_helper.php';
 $period = resolve_collection_period($_GET, $conn);
 $filter_date_from = ($period['mode'] === 'custom_range') ? $period['date_from'] : '';
 $filter_date_to   = ($period['mode'] === 'custom_range') ? $period['date_to'] : '';
+$collect_period_for_date = (!$period['is_current_month'] && !empty($period['date_to']) && $period['date_to'] < date('Y-m-d')) ? $period['date_to'] : '';
+$real_pay_sql = collection_real_payment_sql();
+$ho_eff_expr  = collection_handover_effective_date_expr();
 
 // --- 1. MANAGERS QUERY & CALCULATIONS ---
 // Managers are users with manager role / permissions or who receive collector handovers
@@ -55,10 +58,10 @@ $total_manager_due = 0;
 while ($mgr = $mgr_res->fetch_assoc()) {
     $u = $mgr['username'];
     
-    // a) Amount received by this manager from collectors
+    // a) Amount received by this manager from collectors (attributed strictly by for_date fallback)
     $st1_params = [$u];
     $st1_types = "s";
-    $st1_conds = array_merge(["received_by = ?"], build_period_date_sql("handover_date", $period, $st1_params, $st1_types, true));
+    $st1_conds = array_merge(["received_by = ?"], build_period_date_sql($ho_eff_expr, $period, $st1_params, $st1_types, false, true));
     $st1 = $conn->prepare("SELECT COALESCE(SUM(amount), 0) FROM collector_handover_tbl WHERE " . implode(" AND ", $st1_conds));
     $st1->bind_param($st1_types, ...$st1_params);
     $st1->execute();
@@ -66,10 +69,10 @@ while ($mgr = $mgr_res->fetch_assoc()) {
     $st1->fetch();
     $st1->close();
     
-    // b) Direct collections by manager from customers
+    // b) Direct collections by manager from customers (exclude internal 'Adjust' auto-adjustments)
     $st2_params = [$u];
     $st2_types = "s";
-    $st2_conds = array_merge(["processed_by = ?"], build_period_date_sql("payment_date", $period, $st2_params, $st2_types, false));
+    $st2_conds = array_merge(["processed_by = ?", $real_pay_sql], build_period_date_sql("payment_date", $period, $st2_params, $st2_types, false));
     $st2 = $conn->prepare("SELECT COALESCE(SUM(amount), 0) FROM payment_tbl WHERE " . implode(" AND ", $st2_conds));
     $st2->bind_param($st2_types, ...$st2_params);
     $st2->execute();
@@ -80,10 +83,10 @@ while ($mgr = $mgr_res->fetch_assoc()) {
     // Total collected by this manager
     $mgr_collected = $from_cols + $direct_cols;
     
-    // c) Amount handed over by manager to owner
+    // c) Amount handed over by manager to owner (attributed strictly by for_date fallback)
     $st3_params = [$u];
     $st3_types = "s";
-    $st3_conds = array_merge(["processor_name = ?"], build_period_date_sql("handover_date", $period, $st3_params, $st3_types, true));
+    $st3_conds = array_merge(["processor_name = ?"], build_period_date_sql($ho_eff_expr, $period, $st3_params, $st3_types, false, true));
     $st3 = $conn->prepare("SELECT COALESCE(SUM(amount), 0) FROM collector_handover_tbl WHERE " . implode(" AND ", $st3_conds));
     $st3->bind_param($st3_types, ...$st3_params);
     $st3->execute();
@@ -110,7 +113,7 @@ while ($mgr = $mgr_res->fetch_assoc()) {
 // --- 2. GLOBAL SYSTEM-WIDE METRICS & ALL PROCESSORS ---
 $params = [];
 $types = "";
-$where_clauses = array_merge(["1=1"], build_period_date_sql("payment_date", $period, $params, $types, false));
+$where_clauses = array_merge(["1=1", $real_pay_sql], build_period_date_sql("payment_date", $period, $params, $types, false));
 $where_sql = implode(" AND ", $where_clauses);
 
 $query = "SELECT 
@@ -128,10 +131,10 @@ if (!empty($params)) {
 $stmt->execute();
 $result = $stmt->get_result();
 
-// Fetch handovers for all processors
+// Fetch handovers for all processors (attributed strictly by for_date fallback)
 $ho_params = [];
 $ho_types = "";
-$ho_where_clauses = array_merge(["1=1"], build_period_date_sql("handover_date", $period, $ho_params, $ho_types, true));
+$ho_where_clauses = array_merge(["1=1"], build_period_date_sql($ho_eff_expr, $period, $ho_params, $ho_types, false, true));
 $ho_where_sql = implode(" AND ", $ho_where_clauses);
 
 $ho_query = "SELECT processor_name, SUM(amount) as total FROM collector_handover_tbl WHERE $ho_where_sql GROUP BY processor_name";
@@ -622,7 +625,7 @@ $cur_month_totals = $period['is_current_month']
 
             $('#collectProcessorName').val(manager);
             $('#collectProcessorDisplay').val(name + ' (@' + manager + ')');
-            $('#collectForDate').val('');
+            $('#collectForDate').val($(this).data('for-date') || <?= json_encode($collect_period_for_date) ?>);
             $('#collectDueAmount').val(due);
             $('#collectInputAmount').val(due);
             $('#collectInputAmount').attr('max', due);
@@ -682,7 +685,7 @@ $cur_month_totals = $period['is_current_month']
             
             $('#collectProcessorName').val(processor);
             $('#collectProcessorDisplay').val(processor);
-            $('#collectForDate').val('');
+            $('#collectForDate').val($(this).data('for-date') || <?= json_encode($collect_period_for_date) ?>);
             $('#collectDueAmount').val(due);
             $('#collectInputAmount').val(due);
             $('#collectInputAmount').attr('max', due);

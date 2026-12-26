@@ -22,7 +22,8 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 
 $processor_name = $_POST['processor_name'] ?? '';
 $amount = (float)($_POST['amount'] ?? 0);
-$for_date = !empty($_POST['for_date']) ? $_POST['for_date'] : null;
+$raw_for_date = trim((string)($_POST['for_date'] ?? ''));
+$for_date = preg_match('/^\d{4}-\d{2}-\d{2}$/', $raw_for_date) ? $raw_for_date : null;
 $received_by = $_SESSION['username'] ?? 'Admin';
 $handover_date = date('Y-m-d H:i:s');
 
