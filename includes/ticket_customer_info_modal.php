@@ -391,7 +391,11 @@ $(function() {
                     $('#ciConnDate').text(c.connection_date || '-');
                     $('#ciBillDate').text(c.billing_date || '-');
                     $('#ciCycleDate').text(c.payment_cycle_date || '-');
-                    $('#ciPromiseDate').text(c.promise_date || '-');
+                    var pTxt = '-';
+                    if (c.promise_date) {
+                        pTxt = (window.BillsoftPromisePicker && window.BillsoftPromisePicker.formatDisplay(c.promise_date)) || c.promise_date;
+                    }
+                    $('#ciPromiseDate').text(pTxt);
 
                     // Serial Ticket History & Remarks Log
                     renderTicketsSerial(c.tickets || []);

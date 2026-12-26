@@ -28,7 +28,7 @@ $next7_query = "SELECT COUNT(id) as count FROM customer_tbl WHERE billing_date B
 $next7_count = $conn->query($next7_query)->fetch_assoc()['count'] ?? 0;
 
 // Bottom Summary Card Counts (Inactive, Today Inactive, Special & Free)
-$b_stats_res = $conn->query("SELECT SUM(CASE WHEN LOWER(COALESCE(status, 'Active')) = 'inactive' THEN 1 ELSE 0 END) as inactive_customers, SUM(CASE WHEN LOWER(COALESCE(status, 'Active')) = 'inactive' AND (inactive_date = CURDATE() OR inactive_effective_date = CURDATE()) THEN 1 ELSE 0 END) as today_inactive_customers, SUM(CASE WHEN is_special = 1 THEN 1 ELSE 0 END) as special_customers, SUM(CASE WHEN (COALESCE(package_price, 0) - COALESCE(discount, 0)) <= 0 THEN 1 ELSE 0 END) as free_customers, SUM(CASE WHEN pppoe_status = 'disable' AND (COALESCE(advance_payment, 0) - COALESCE(previous_due, 0)) < 0 AND billing_date IS NOT NULL AND billing_date < CURDATE() AND (promise_date IS NULL OR promise_date < CURDATE()) AND COALESCE(is_special_user, 0) = 0 THEN 1 ELSE 0 END) as expired_customers FROM customer_tbl");
+$b_stats_res = $conn->query("SELECT SUM(CASE WHEN LOWER(COALESCE(status, 'Active')) = 'inactive' THEN 1 ELSE 0 END) as inactive_customers, SUM(CASE WHEN LOWER(COALESCE(status, 'Active')) = 'inactive' AND (inactive_date = CURDATE() OR inactive_effective_date = CURDATE()) THEN 1 ELSE 0 END) as today_inactive_customers, SUM(CASE WHEN is_special = 1 THEN 1 ELSE 0 END) as special_customers, SUM(CASE WHEN (COALESCE(package_price, 0) - COALESCE(discount, 0)) <= 0 THEN 1 ELSE 0 END) as free_customers, SUM(CASE WHEN pppoe_status = 'disable' AND (COALESCE(advance_payment, 0) - COALESCE(previous_due, 0)) < 0 AND billing_date IS NOT NULL AND billing_date < CURDATE() AND (promise_date IS NULL OR promise_date <= NOW()) AND COALESCE(is_special_user, 0) = 0 THEN 1 ELSE 0 END) as expired_customers FROM customer_tbl");
 $b_stats = $b_stats_res ? $b_stats_res->fetch_assoc() : [];
 $inactive_clients = intval($b_stats['inactive_customers'] ?? 0);
 $today_inactive_clients = intval($b_stats['today_inactive_customers'] ?? 0);
@@ -1361,16 +1361,9 @@ table.on('draw', function() {
                     $('#ledgerCustBillDate').text(response.data.billing_date || '-');
                     $('#ledgerCustCycleDate').text(response.data.payment_cycle_date || '-');
 
-                    // Set Promise Date Pill
-                    var today = new Date().toISOString().split('T')[0];
-                    var pDate = response.data.promise_date || '';
-                    if (pDate && pDate <= today) {
-                        pDate = '';
-                        $.post('../ajax/set_promise_date.php', { id: customerId, action: 'clear' });
-                    }
-                    updatePromiseDatePill(pDate);
-                    if (window._promisePicker) {
-                        window._promisePicker.setDate(pDate ? pDate : null, false);
+                    // Set Promise Date & Time Pill
+                    if (typeof promiseCtrl !== 'undefined' && promiseCtrl) {
+                        promiseCtrl.setFromServer(response.data.promise_date || '');
                     }
 
                     // Populate Invoices Table and Dropdown
@@ -1546,59 +1539,15 @@ table.on('draw', function() {
         });
     });
 
-    // ---- Promise Date Flatpickr ----
-    function updatePromiseDatePill(dateStr) {
-        var $pill = $('#promiseDatePill');
-        var $val = $('#pdValueDisplay');
-        if (dateStr) {
-            var d = new Date(dateStr + 'T00:00:00');
-            var formatted = d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-            $val.text(formatted);
-            $pill.addClass('has-date');
-            $pill.find('.pd-icon i').removeClass('bi-calendar-event').addClass('bi-calendar-check');
-        } else {
-            $val.text('Not Set');
-            $pill.removeClass('has-date');
-            $pill.find('.pd-icon i').removeClass('bi-calendar-check').addClass('bi-calendar-event');
-        }
-    }
-
-    // Init Flatpickr on hidden input, triggered by pill click
-    var tomorrow = new Date();
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    window._promisePicker = flatpickr('#ledgerPromiseDateInput', {
-        minDate: tomorrow,
-        disableMobile: true,
-        dateFormat: 'Y-m-d',
-        onChange: function(selectedDates, dateStr) {
-            if (!dateStr) return;
-            var customerId = $('#ledgerCustomerId').val();
-            $.ajax({
-                url: '../ajax/set_promise_date.php',
-                type: 'POST',
-                data: { id: customerId, action: 'set', date: dateStr },
-                dataType: 'json',
-                success: function(res) {
-                    if (res.status === 'success') {
-                        showToast('success', res.message);
-                        updatePromiseDatePill(dateStr);
-                    } else {
-                        showToast('error', res.message);
-                        window._promisePicker.clear();
-                    }
-                },
-                error: function() {
-                    showToast('error', 'Network error.');
-                    window._promisePicker.clear();
-                }
-            });
-        }
+    // ---- Promise Date & Time Flatpickr (Readonly) ----
+    var promiseCtrl = window.BillsoftPromisePicker.init({
+        ajaxUrl: '../ajax/set_promise_date.php',
+        readOnly: true,
+        emptyText: 'Not Set'
     });
-
-    // Open picker when pill is clicked (Readonly - Disabled)
-    // $(document).on('click', '#promiseDatePill', function(e) { ... });
-
-    // Clear button (Removed)
+    function updatePromiseDatePill(dateStr) {
+        promiseCtrl.updatePill(dateStr);
+    }
 
     // Edit Customer Modal Logic
     function calculateEditFinalPrice() {

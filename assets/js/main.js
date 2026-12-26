@@ -662,6 +662,235 @@ window.BillsoftInactive = (function() {
     };
 })();
 
+window.BillsoftPromisePicker = (function() {
+    function parsePromiseDate(str) {
+        if (!str) return null;
+        var s = String(str).trim();
+        if (!s || s === '0000-00-00' || s === '0000-00-00 00:00:00') return null;
+        if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+            s += ' 23:59:59';
+        }
+        var m = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T\s](\d{2}):(\d{2})(?::(\d{2}))?)?$/);
+        if (!m) {
+            var dFallback = new Date(s.replace(' ', 'T'));
+            return isNaN(dFallback.getTime()) ? null : dFallback;
+        }
+        return new Date(
+            parseInt(m[1], 10),
+            parseInt(m[2], 10) - 1,
+            parseInt(m[3], 10),
+            parseInt(m[4] || '23', 10),
+            parseInt(m[5] || '59', 10),
+            parseInt(m[6] || '59', 10)
+        );
+    }
+
+    function formatDisplay(str) {
+        var d = parsePromiseDate(str);
+        if (!d) return '';
+        var datePart = d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+        var timePart = d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
+        return datePart + ', ' + timePart;
+    }
+
+    function toServerFormat(d) {
+        if (!(d instanceof Date) || isNaN(d.getTime())) return '';
+        var pad = function(n) { return n < 10 ? '0' + n : '' + n; };
+        return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate())
+            + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':00';
+    }
+
+    function isExpired(str) {
+        var d = parsePromiseDate(str);
+        return !!(d && d.getTime() <= Date.now());
+    }
+
+    function init(opts) {
+        opts = opts || {};
+        var ajaxUrl = opts.ajaxUrl || 'ajax/set_promise_date.php';
+        var readOnly = !!opts.readOnly;
+        var emptyText = opts.emptyText || (readOnly ? 'Not Set' : 'Click to set');
+        var currentSaved = '';
+        var confirmedAction = false;
+        var userInteracted = false;
+
+        function updatePill(dateStr) {
+            currentSaved = dateStr ? String(dateStr).trim() : '';
+            var $pill = $('#promiseDatePill');
+            var $val = $('#pdValueDisplay');
+            var $clear = $('#ledgerPromiseDateClearBtn');
+            $pill.removeClass('has-date is-expired');
+
+            var d = parsePromiseDate(currentSaved);
+            if (d) {
+                var expired = (d.getTime() <= Date.now());
+                var labelText = formatDisplay(currentSaved);
+                $val.text(expired ? ('Expired: ' + labelText) : labelText);
+                $pill.addClass(expired ? 'is-expired' : 'has-date');
+                $pill.find('.pd-icon i')
+                    .removeClass('bi-calendar-event bi-calendar-check bi-clock-history')
+                    .addClass(expired ? 'bi-clock-history' : 'bi-calendar-check');
+                if (!readOnly && $clear.length) $clear.show();
+            } else {
+                $val.text(emptyText);
+                $pill.find('.pd-icon i')
+                    .removeClass('bi-calendar-check bi-clock-history')
+                    .addClass('bi-calendar-event');
+                if ($clear.length) $clear.hide();
+            }
+        }
+
+        function setFromServer(dateStr) {
+            updatePill(dateStr);
+            if (window._promisePicker) {
+                var d = parsePromiseDate(dateStr);
+                window._promisePicker.setDate(d || null, false);
+            }
+        }
+
+        function saveDeadline(selectedDate) {
+            if (!selectedDate || !(selectedDate instanceof Date) || isNaN(selectedDate.getTime())) return;
+            if (selectedDate.getTime() <= Date.now()) {
+                if (typeof showToast === 'function') showToast('error', 'Please select a future date and time.');
+                setFromServer(currentSaved);
+                return;
+            }
+            var serverStr = toServerFormat(selectedDate);
+            if (serverStr === currentSaved) return;
+            var customerId = $('#ledgerCustomerId').val();
+            if (!customerId) return;
+
+            $.ajax({
+                url: ajaxUrl,
+                type: 'POST',
+                data: { id: customerId, action: 'set', date: serverStr },
+                dataType: 'json',
+                success: function(res) {
+                    if (res && res.status === 'success') {
+                        if (typeof showToast === 'function') showToast('success', res.message);
+                        setFromServer(res.promise_date || serverStr);
+                    } else {
+                        if (typeof showToast === 'function') showToast('error', (res && res.message) || 'Failed to set promise deadline.');
+                        setFromServer(currentSaved);
+                    }
+                },
+                error: function() {
+                    if (typeof showToast === 'function') showToast('error', 'Network error.');
+                    setFromServer(currentSaved);
+                }
+            });
+        }
+
+        if (!readOnly && typeof flatpickr === 'function' && $('#ledgerPromiseDateInput').length) {
+            var startToday = new Date();
+            startToday.setHours(0, 0, 0, 0);
+            var modalContainer = document.getElementById('ledgerModal');
+
+            window._promisePicker = flatpickr('#ledgerPromiseDateInput', {
+                enableTime: true,
+                time_24hr: false,
+                minuteIncrement: 5,
+                defaultHour: 23,
+                defaultMinute: 55,
+                minDate: startToday,
+                disableMobile: true,
+                dateFormat: 'Y-m-d H:i',
+                appendTo: modalContainer || document.body,
+                onReady: function(selectedDates, dateStr, instance) {
+                    if (!instance.calendarContainer || $(instance.calendarContainer).find('.flatpickr-promise-footer').length) return;
+                    var $footer = $('<div class="flatpickr-promise-footer"></div>');
+                    var $cancelBtn = $('<button type="button" class="btn btn-xs btn-light border fp-promise-cancel">Cancel</button>');
+                    var $applyBtn = $('<button type="button" class="btn btn-xs btn-primary fw-semibold fp-promise-apply"><i class="bi bi-check2 me-1"></i>Apply Date &amp; Time</button>');
+                    $cancelBtn.on('click', function(e) {
+                        e.stopPropagation();
+                        confirmedAction = 'cancel';
+                        instance.close();
+                    });
+                    $applyBtn.on('click', function(e) {
+                        e.stopPropagation();
+                        confirmedAction = 'apply';
+                        instance.close();
+                    });
+                    $footer.append($cancelBtn, $applyBtn);
+                    instance.calendarContainer.appendChild($footer[0]);
+                },
+                onOpen: function(selectedDates, dateStr, instance) {
+                    confirmedAction = false;
+                    userInteracted = false;
+                    var cur = parsePromiseDate(currentSaved);
+                    if (!cur) {
+                        var def = new Date();
+                        def.setHours(23, 55, 0, 0);
+                        if (def.getTime() <= Date.now()) {
+                            def = new Date(Date.now() + 3600000);
+                        }
+                        instance.setDate(def, false);
+                    }
+                },
+                onChange: function() {
+                    userInteracted = true;
+                },
+                onClose: function(selectedDates) {
+                    if (confirmedAction === 'cancel') {
+                        setFromServer(currentSaved);
+                        confirmedAction = false;
+                        userInteracted = false;
+                        return;
+                    }
+                    var shouldSave = (confirmedAction === 'apply') || userInteracted;
+                    confirmedAction = false;
+                    userInteracted = false;
+                    if (shouldSave && selectedDates && selectedDates.length > 0) {
+                        saveDeadline(selectedDates[0]);
+                    }
+                }
+            });
+
+            $(document).off('click.billsoftPromise', '#promiseDatePill').on('click.billsoftPromise', '#promiseDatePill', function(e) {
+                if ($(e.target).closest('#ledgerPromiseDateClearBtn').length) return;
+                if (window._promisePicker) window._promisePicker.open();
+            });
+
+            $(document).off('click.billsoftPromise', '#ledgerPromiseDateClearBtn').on('click.billsoftPromise', '#ledgerPromiseDateClearBtn', function(e) {
+                e.stopPropagation();
+                var customerId = $('#ledgerCustomerId').val();
+                if (!customerId) return;
+                $.ajax({
+                    url: ajaxUrl,
+                    type: 'POST',
+                    data: { id: customerId, action: 'clear' },
+                    dataType: 'json',
+                    success: function(res) {
+                        if (res && res.status === 'success') {
+                            if (typeof showToast === 'function') showToast('success', res.message);
+                            setFromServer('');
+                        } else {
+                            if (typeof showToast === 'function') showToast('error', (res && res.message) || 'Failed to clear promise deadline.');
+                        }
+                    },
+                    error: function() {
+                        if (typeof showToast === 'function') showToast('error', 'Network error.');
+                    }
+                });
+            });
+        }
+
+        return {
+            updatePill: updatePill,
+            setFromServer: setFromServer,
+            formatDisplay: formatDisplay,
+            isExpired: isExpired
+        };
+    }
+
+    return {
+        init: init,
+        parsePromiseDate: parsePromiseDate,
+        formatDisplay: formatDisplay,
+        isExpired: isExpired
+    };
+})();
+
 // Shared Preview + Execute + Result Modal for "Portal to Router" across all customer.php pages
 (function() {
     function escStr(s) {

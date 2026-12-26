@@ -345,8 +345,8 @@ if (!empty($customer['router_id']) && !empty($customer['username'])) {
                     <li class="d-flex align-items-center mb-3">
                         <i class="bi bi-clock-history text-slate-400 me-3 fs-5"></i>
                         <div class="flex-grow-1">
-                            <span class="text-slate-500 d-block" style="font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.5px;">Promise Date</span>
-                            <span class="fw-medium text-slate-800"><?= htmlspecialchars($customer['promise_date'] ?? 'N/A') ?></span>
+                            <span class="text-slate-500 d-block" style="font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.5px;">Promise Date &amp; Time</span>
+                            <span class="fw-medium text-slate-800"><?= !empty($customer['promise_date']) ? htmlspecialchars(date('d M Y, h:i A', strtotime(strlen(trim($customer['promise_date'])) === 10 ? ($customer['promise_date'] . ' 23:59:59') : $customer['promise_date']))) : 'N/A' ?></span>
                         </div>
                     </li>
                     <li class="d-flex align-items-center mb-0">

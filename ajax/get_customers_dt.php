@@ -51,7 +51,7 @@ $filterDateFrom  = trim($_POST['filter_date_from']  ?? '');
 $filterDateTo    = trim($_POST['filter_date_to']    ?? '');
 $statFilter      = trim($_POST['stat_filter']       ?? '');   // 'status-paid' | 'status-unpaid' | 'pppoe-disabled' | 'status-inactive' | 'expired-disabled' | 'special-user' | ''
 
-$expiredDisabledSql = "(c.pppoe_status = 'disable' AND (COALESCE(c.advance_payment, 0) - COALESCE(c.previous_due, 0)) < 0 AND c.billing_date IS NOT NULL AND c.billing_date < CURDATE() AND (c.promise_date IS NULL OR c.promise_date < CURDATE()) AND COALESCE(c.is_special_user, 0) = 0)";
+$expiredDisabledSql = "(c.pppoe_status = 'disable' AND (COALESCE(c.advance_payment, 0) - COALESCE(c.previous_due, 0)) < 0 AND c.billing_date IS NOT NULL AND c.billing_date < CURDATE() AND (c.promise_date IS NULL OR c.promise_date <= NOW()) AND COALESCE(c.is_special_user, 0) = 0)";
 $expiryFilter    = trim($_POST['expiry_filter']     ?? '');   // 'today' | 'tomorrow' | 'next7days' | ''
 $actionMode      = trim($_POST['action_mode']       ?? 'dropdown'); // 'dropdown' | 'ledger_only' | 'buttons'
 

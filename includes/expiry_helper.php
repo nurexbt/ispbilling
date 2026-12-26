@@ -2,10 +2,27 @@
 require_once __DIR__ . '/routeros_api.class.php';
 
 /**
- * Determine whether an active, router-enabled customer should be expired/disabled today.
+ * Convert stored promise_date (YYYY-MM-DD or YYYY-MM-DD HH:MM:SS) to Unix timestamp.
+ * Date-only legacy values resolve to end of that day (23:59:59).
  */
-function expiry_evaluate_customer(array $customer, $today = null, $respectSpecial = true, $respectPromise = true) {
+function expiry_normalize_promise_ts($promiseRaw) {
+    $raw = trim((string)$promiseRaw);
+    if ($raw === '' || $raw === '0000-00-00' || $raw === '0000-00-00 00:00:00') {
+        return null;
+    }
+    if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $raw)) {
+        $raw .= ' 23:59:59';
+    }
+    $ts = strtotime($raw);
+    return ($ts !== false) ? $ts : null;
+}
+
+/**
+ * Determine whether an active, router-enabled customer should be expired/disabled now.
+ */
+function expiry_evaluate_customer(array $customer, $today = null, $respectSpecial = true, $respectPromise = true, $nowTs = null) {
     $today = $today ?: date('Y-m-d');
+    $nowTs = ($nowTs !== null) ? (int)$nowTs : time();
 
     if ($respectSpecial && ((int)($customer['is_special'] ?? 0) === 1 || (int)($customer['is_special_user'] ?? 0) === 1)) {
         return ['eligible' => false, 'reason' => 'special', 'net_due' => 0.0];
@@ -16,8 +33,8 @@ function expiry_evaluate_customer(array $customer, $today = null, $respectSpecia
         return ['eligible' => false, 'reason' => 'paid', 'net_due' => $netDue];
     }
 
-    $promiseDate = trim((string)($customer['promise_date'] ?? ''));
-    if ($respectPromise && $promiseDate !== '' && $today <= $promiseDate) {
+    $promiseTs = $respectPromise ? expiry_normalize_promise_ts($customer['promise_date'] ?? '') : null;
+    if ($respectPromise && $promiseTs !== null && $nowTs < $promiseTs) {
         return ['eligible' => false, 'reason' => 'promise', 'net_due' => $netDue];
     }
 

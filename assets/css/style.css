@@ -1080,6 +1080,52 @@ table.dataTable.table-hover > tbody > tr:hover > * {
 [data-bs-theme="dark"] .ledger-header-actions .promise-date-pill.has-date .pd-value {
     color: #a7f3d0 !important;
 }
+.promise-date-pill.is-expired,
+.ledger-header-actions .promise-date-pill.is-expired {
+    background: linear-gradient(135deg, #fee2e2 0%, #fecaca 100%) !important;
+    border-color: #f87171 !important;
+}
+.promise-date-pill.is-expired .pd-icon {
+    background: #ef4444 !important;
+}
+.promise-date-pill.is-expired .pd-label {
+    color: #991b1b !important;
+}
+.promise-date-pill.is-expired .pd-value,
+.promise-date-pill.is-expired .pd-clear {
+    color: #b91c1c !important;
+}
+[data-bs-theme="dark"] .ledger-header-actions .promise-date-pill.is-expired {
+    background: rgba(239, 68, 68, 0.18) !important;
+    border-color: rgba(248, 113, 113, 0.4) !important;
+}
+[data-bs-theme="dark"] .ledger-header-actions .promise-date-pill.is-expired .pd-label,
+[data-bs-theme="dark"] .ledger-header-actions .promise-date-pill.is-expired .pd-value {
+    color: #fca5a5 !important;
+}
+.flatpickr-calendar {
+    z-index: 1085 !important;
+}
+.flatpickr-promise-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-top: 1px solid #e2e8f0;
+    background: #f8fafc;
+    border-radius: 0 0 12px 12px;
+}
+.flatpickr-promise-footer .fp-promise-cancel,
+.flatpickr-promise-footer .fp-promise-apply {
+    font-size: 11px;
+    padding: 4px 10px;
+    border-radius: 7px;
+}
+[data-bs-theme="dark"] .flatpickr-promise-footer {
+    background: #1e293b;
+    border-top-color: #334155;
+}
 
 /* Enhanced Ticket Category Dropdown */
 .ticket-cat-select-native {

@@ -337,7 +337,7 @@ if ($current_script == 'index.php') {
 }
 
 // Auto-check and ensure all required schema columns exist across tables (zero downtime on server deploy)
-if (isset($conn) && $conn instanceof mysqli && empty($_SESSION['__schema_verified_v14'])) {
+if (isset($conn) && $conn instanceof mysqli && empty($_SESSION['__schema_verified_v15'])) {
     try {
         // connection_request_tbl
         $chk_cr = $conn->query("SHOW COLUMNS FROM connection_request_tbl LIKE 'customer_id'");
@@ -401,7 +401,7 @@ if (isset($conn) && $conn instanceof mysqli && empty($_SESSION['__schema_verifie
             discount DECIMAL(10,2) DEFAULT 0.00,
             is_special TINYINT(1) DEFAULT 0,
             connection_date DATE DEFAULT NULL,
-            promise_date DATE DEFAULT NULL,
+            promise_date DATETIME DEFAULT NULL,
             billing_date DATE DEFAULT NULL,
             payment_cycle_date DATE DEFAULT NULL,
             connection_fee DECIMAL(10,2) DEFAULT 0.00,
@@ -464,6 +464,22 @@ if (isset($conn) && $conn instanceof mysqli && empty($_SESSION['__schema_verifie
         $chk_d_fiba = $conn->query("SHOW COLUMNS FROM disconnected_customer_tbl LIKE 'fiber_returned_at'");
         if ($chk_d_fiba && $chk_d_fiba->num_rows === 0) {
             @$conn->query("ALTER TABLE disconnected_customer_tbl ADD COLUMN fiber_returned_at TIMESTAMP NULL DEFAULT NULL AFTER fiber_returned_by");
+        }
+
+        // Upgrade promise_date from DATE to DATETIME so customer promise deadlines support exact time
+        $chk_pcol = $conn->query("SHOW COLUMNS FROM customer_tbl LIKE 'promise_date'");
+        if ($chk_pcol && ($prow = $chk_pcol->fetch_assoc())) {
+            if (stripos((string)($prow['Type'] ?? ''), 'datetime') === false) {
+                if (@$conn->query("ALTER TABLE customer_tbl MODIFY COLUMN promise_date DATETIME DEFAULT NULL")) {
+                    @$conn->query("UPDATE customer_tbl SET promise_date = CONCAT(DATE(promise_date), ' 23:59:59') WHERE promise_date IS NOT NULL AND TIME(promise_date) = '00:00:00'");
+                }
+            }
+        }
+        $chk_dpcol = $conn->query("SHOW COLUMNS FROM disconnected_customer_tbl LIKE 'promise_date'");
+        if ($chk_dpcol && ($dprow = $chk_dpcol->fetch_assoc())) {
+            if (stripos((string)($dprow['Type'] ?? ''), 'datetime') === false) {
+                @$conn->query("ALTER TABLE disconnected_customer_tbl MODIFY COLUMN promise_date DATETIME DEFAULT NULL");
+            }
         }
         $chk_d_aby = $conn->query("SHOW COLUMNS FROM disconnected_customer_tbl LIKE 'inactive_assigned_by'");
         if ($chk_d_aby && $chk_d_aby->num_rows === 0) {
@@ -648,7 +664,7 @@ if (isset($conn) && $conn instanceof mysqli && empty($_SESSION['__schema_verifie
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 
         if (session_status() === PHP_SESSION_ACTIVE) {
-            $_SESSION['__schema_verified_v14'] = true;
+            $_SESSION['__schema_verified_v15'] = true;
         }
     } catch (Throwable $e) {
         // Suppress to ensure requests continue smoothly

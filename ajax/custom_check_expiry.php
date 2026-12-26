@@ -145,15 +145,18 @@ while ($row = $res->fetch_assoc()) {
     }
 
     $promiseDate = trim((string)($row['promise_date'] ?? ''));
+    $nowTs = time();
     if ($respectPromise && $promiseDate !== '') {
-        // Do not expire if customer has a promise date outside the selected range or still valid today
-        if ($promiseDate < $dateFrom || $promiseDate > $dateTo || $today <= $promiseDate) {
+        $pDateOnly = substr($promiseDate, 0, 10);
+        $pTs = expiry_normalize_promise_ts($promiseDate);
+        // Do not expire if customer has a promise date outside the selected range or deadline has not yet passed
+        if ($pDateOnly < $dateFrom || $pDateOnly > $dateTo || ($pTs !== null && $nowTs < $pTs)) {
             $skippedPromiseCnt++;
             continue;
         }
     }
 
-    $eval = expiry_evaluate_customer($row, $today, $respectSpecial, $respectPromise);
+    $eval = expiry_evaluate_customer($row, $today, $respectSpecial, $respectPromise, $nowTs);
     if (!$eval['eligible']) {
         if ($eval['reason'] === 'paid') {
             $paidCnt++;
@@ -199,6 +202,12 @@ if ($mode === 'execute') {
 // Preview response
 $previewRows = [];
 foreach ($eligibleCustomers as $c) {
+    $rawPromise = trim((string)($c['promise_date'] ?? ''));
+    $promiseDisplay = '';
+    if ($rawPromise !== '') {
+        $pTs = expiry_normalize_promise_ts($rawPromise);
+        $promiseDisplay = $pTs ? date('d M Y, h:i A', $pTs) : $rawPromise;
+    }
     $previewRows[] = [
         'id'           => (int)$c['id'],
         'username'     => (string)$c['username'],
@@ -208,7 +217,7 @@ foreach ($eligibleCustomers as $c) {
         'router_name'  => (string)($c['router_name'] ?? ''),
         'package_name' => (string)($c['package_name'] ?? ''),
         'billing_date' => (string)$c['billing_date'],
-        'promise_date' => (string)($c['promise_date'] ?? ''),
+        'promise_date' => $promiseDisplay,
         'net_due'      => (float)$c['net_due'],
         'is_past_due'  => ($c['billing_date'] < $today)
     ];

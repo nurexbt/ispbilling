@@ -6,6 +6,7 @@ header('Content-Type: application/json');
 @set_time_limit(300);
 
 $today = date('Y-m-d');
+$nowTs = time();
 
 $query = "SELECT c.id, c.username, c.router_id, c.billing_date,
                  COALESCE(c.is_special, 0) AS is_special,
@@ -29,11 +30,15 @@ $to_disable    = [];
 if ($result && $result->num_rows > 0) {
     while ($customer = $result->fetch_assoc()) {
         $processed++;
-        if (empty($customer['billing_date']) || $today <= $customer['billing_date']) {
+        $promiseTs = expiry_normalize_promise_ts($customer['promise_date'] ?? '');
+
+        // Customers with an active/reached promise deadline are evaluated strictly against that promise timestamp;
+        // others require billing_date to be strictly in the past.
+        if ($promiseTs === null && (empty($customer['billing_date']) || $today <= $customer['billing_date'])) {
             $skipped_count++;
             continue;
         }
-        $eval = expiry_evaluate_customer($customer, $today, true, true);
+        $eval = expiry_evaluate_customer($customer, $today, true, true, $nowTs);
         if (!$eval['eligible']) {
             $skipped_count++;
             continue;
