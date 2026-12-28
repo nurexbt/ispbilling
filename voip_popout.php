@@ -16,8 +16,8 @@ $initial_dial = trim($_GET['dial'] ?? '');
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="<?= htmlspecialchars(get_csrf_token()) ?>">
     <title>BillSoft VoIP Softphone</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <link href="assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="assets/vendor/bootstrap-icons/bootstrap-icons.min.css">
     <style>
         body { background: #f1f5f9; font-family: 'Inter', system-ui, sans-serif; padding: 12px; }
         .pop-recent-item { cursor: pointer; padding: 6px 10px; border-radius: 8px; transition: background 0.12s; }
@@ -39,9 +39,9 @@ $initial_dial = trim($_GET['dial'] ?? '');
     </div>
 </div>
 
-<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<script src="assets/vendor/jquery/jquery-3.7.1.min.js"></script>
+<script src="assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+<script src="assets/vendor/sweetalert2/sweetalert2.all.min.js"></script>
 <script src="assets/js/jssip.min.js?v=<?= @filemtime(__DIR__ . '/assets/js/jssip.min.js') ?: '3.10.0' ?>"></script>
 <script>
 $.ajaxSetup({

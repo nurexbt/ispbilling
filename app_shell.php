@@ -55,8 +55,8 @@ if ($rawTo !== '' && strpos($rawTo, '//') !== 0 && !preg_match('/^[a-zA-Z][a-zA-
         } catch (e) {}
     })();
     </script>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <link href="assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="assets/vendor/bootstrap-icons/bootstrap-icons.min.css">
     <link rel="stylesheet" href="assets/css/style.css?v=<?= @filemtime(__DIR__ . '/assets/css/style.css') ?: time() ?>">
     <style>
         html, body {
@@ -78,7 +78,7 @@ if ($rawTo !== '' && strpos($rawTo, '//') !== 0 && !preg_match('/^[a-zA-Z][a-zA-
 <body>
     <iframe id="billsoftAppFrame" name="billsoftAppFrame" src="<?= htmlspecialchars($targetUrl) ?>" allow="microphone; autoplay; clipboard-read; clipboard-write"></iframe>
 
-    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <script src="assets/vendor/jquery/jquery-3.7.1.min.js"></script>
     <script>
     $.ajaxSetup({
         beforeSend: function(xhr, settings) {
@@ -89,10 +89,10 @@ if ($rawTo !== '' && strpos($rawTo, '//') !== 0 && !preg_match('/^[a-zA-Z][a-zA-
         }
     });
     </script>
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+    <script src="assets/vendor/sweetalert2/sweetalert2.all.min.js"></script>
     <script>
-    const Toast = Swal.mixin({
+    const Toast = (typeof Swal !== 'undefined') ? Swal.mixin({
         toast: true,
         position: 'bottom-end',
         showConfirmButton: false,
@@ -103,9 +103,9 @@ if ($rawTo !== '' && strpos($rawTo, '//') !== 0 && !preg_match('/^[a-zA-Z][a-zA-
             toast.onmouseenter = Swal.stopTimer;
             toast.onmouseleave = Swal.resumeTimer;
         }
-    });
+    }) : null;
     function showToast(type, message) {
-        Toast.fire({ icon: type, title: message });
+        if (Toast) Toast.fire({ icon: type, title: message });
     }
 
     (function() {
@@ -167,7 +167,7 @@ if ($rawTo !== '' && strpos($rawTo, '//') !== 0 && !preg_match('/^[a-zA-Z][a-zA-
 
         attachRefreshShortcut(window);
 
-        frame.addEventListener('load', function() {
+        function syncFrameState() {
             try {
                 var iw = frame.contentWindow;
                 var idoc = frame.contentDocument || (iw && iw.document);
@@ -218,7 +218,12 @@ if ($rawTo !== '' && strpos($rawTo, '//') !== 0 && !preg_match('/^[a-zA-Z][a-zA-
                     iw.addEventListener('keydown', unlockParentAudio, { passive: true });
                 }
             } catch (e) {}
-        });
+        }
+
+        frame.addEventListener('load', syncFrameState);
+        if (frame.contentDocument && frame.contentDocument.readyState === 'complete' && frame.contentWindow && frame.contentWindow.location.href !== 'about:blank') {
+            syncFrameState();
+        }
 
         // Warn user only if they try to close/reload the top browser tab while a live VoIP call is active
         window.addEventListener('beforeunload', function(e) {

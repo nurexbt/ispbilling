@@ -233,9 +233,9 @@ $grand_total = $total_cash + $total_bkash + $total_bank + $total_other;
 
 <?php include '../includes/footer.php'; ?>
 
-<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
-<script src="https://cdn.datatables.net/2.1.8/js/dataTables.min.js"></script>
-<script src="https://cdn.datatables.net/2.1.8/js/dataTables.bootstrap5.min.js"></script>
+<script src="../assets/vendor/jquery/jquery-3.7.1.min.js"></script>
+<script src="../assets/vendor/datatables/js/dataTables.min.js"></script>
+<script src="../assets/vendor/datatables/js/dataTables.bootstrap5.min.js"></script>
 <script src="assets/js/main.js"></script>
 <style>
     .bg-purple { background-color: #a855f7 !important; }

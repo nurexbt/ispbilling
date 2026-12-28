@@ -3,7 +3,7 @@
 </div> <!-- end .wrapper -->
 
 <!-- jQuery (Required for DataTables) -->
-<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+<script src="<?php echo isset($base_path) ? $base_path : ''; ?>assets/vendor/jquery/jquery-3.7.1.min.js"></script>
 <script>
     // Global CSRF Protection for all AJAX requests
     $.ajaxSetup({
@@ -19,18 +19,18 @@
 </script>
 
 <!-- Bootstrap 5 JS Bundle with Popper -->
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="<?php echo isset($base_path) ? $base_path : ''; ?>assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
 
 <!-- DataTables JS -->
-<script src="https://cdn.datatables.net/2.1.8/js/dataTables.min.js"></script>
-<script src="https://cdn.datatables.net/2.1.8/js/dataTables.bootstrap5.min.js"></script>
+<script src="<?php echo isset($base_path) ? $base_path : ''; ?>assets/vendor/datatables/js/dataTables.min.js"></script>
+<script src="<?php echo isset($base_path) ? $base_path : ''; ?>assets/vendor/datatables/js/dataTables.bootstrap5.min.js"></script>
 
 <!-- Flatpickr (Date Picker) -->
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
-<script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+<link rel="stylesheet" href="<?php echo isset($base_path) ? $base_path : ''; ?>assets/vendor/flatpickr/flatpickr.min.css">
+<script src="<?php echo isset($base_path) ? $base_path : ''; ?>assets/vendor/flatpickr/flatpickr.min.js"></script>
 
 <!-- SweetAlert2 for Toast Notifications -->
-<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<script src="<?php echo isset($base_path) ? $base_path : ''; ?>assets/vendor/sweetalert2/sweetalert2.all.min.js"></script>
 <script>
     const Toast = Swal.mixin({
         toast: true,

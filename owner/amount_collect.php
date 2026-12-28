@@ -602,7 +602,7 @@ $cur_month_totals = $period['is_current_month']
     </div>
 </div>
 
-<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+<script src="../assets/vendor/jquery/jquery-3.7.1.min.js"></script>
 <script>
     $(document).ready(function() {
         $('#filterMonth, #filterYear').on('change', function() {

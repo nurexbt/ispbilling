@@ -111,10 +111,10 @@ if ($res_att) {
 ?>
 
 <!-- Summernote CSS -->
-<link href="https://cdn.jsdelivr.net/npm/summernote@0.8.18/dist/summernote-lite.min.css" rel="stylesheet">
+<link href="<?= htmlspecialchars($base_path) ?>assets/vendor/summernote/summernote-lite.min.css" rel="stylesheet">
 <!-- Select2 CSS -->
-<link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
-<link href="https://cdn.jsdelivr.net/npm/select2-bootstrap-5-theme@1.3.0/dist/select2-bootstrap-5-theme.min.css" rel="stylesheet" />
+<link href="<?= htmlspecialchars($base_path) ?>assets/vendor/select2/select2.min.css" rel="stylesheet" />
+<link href="<?= htmlspecialchars($base_path) ?>assets/vendor/select2/select2-bootstrap-5-theme.min.css" rel="stylesheet" />
 
 <style>
 /* Select2 Custom Styles */
@@ -1030,9 +1030,9 @@ if ($res_att) {
 <?php include $base_path . 'includes/footer.php'; ?>
 
 <!-- Summernote JS -->
-<script src="https://cdn.jsdelivr.net/npm/summernote@0.8.18/dist/summernote-lite.min.js"></script>
+<script src="<?= htmlspecialchars($base_path) ?>assets/vendor/summernote/summernote-lite.min.js"></script>
 <!-- Select2 JS -->
-<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+<script src="<?= htmlspecialchars($base_path) ?>assets/vendor/select2/select2.min.js"></script>
 
 <script>
 $(document).ready(function() {

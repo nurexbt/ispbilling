@@ -260,9 +260,9 @@ if ($on_hand_result && $on_hand_result->num_rows > 0) {
 <?php include '../includes/footer.php'; ?>
 
 <!-- DataTables & jQuery -->
-<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
-<script src="https://cdn.datatables.net/2.1.8/js/dataTables.min.js"></script>
-<script src="https://cdn.datatables.net/2.1.8/js/dataTables.bootstrap5.min.js"></script>
+<script src="../assets/vendor/jquery/jquery-3.7.1.min.js"></script>
+<script src="../assets/vendor/datatables/js/dataTables.min.js"></script>
+<script src="../assets/vendor/datatables/js/dataTables.bootstrap5.min.js"></script>
 
 <script>
 $(document).ready(function() {

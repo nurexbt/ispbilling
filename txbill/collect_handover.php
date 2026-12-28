@@ -583,7 +583,7 @@ $month_balance = max(0, $month_total_collected - $month_total_handover);
     </div>
 </div>
 
-<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+<script src="../assets/vendor/jquery/jquery-3.7.1.min.js"></script>
 <script>
 $(document).ready(function() {
     
