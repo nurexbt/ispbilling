@@ -94,6 +94,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_SESSION['role_id'] = $user['role_id'];
             $_SESSION['role_name'] = $user['role_name'];
             $_SESSION['permissions'] = $user['permissions'];
+            $_SESSION['show_new_year_2027_modal'] = true;
             $permissions_arr = json_decode($user['permissions'], true) ?? [];
             
             $redirect_url = 'index.php';

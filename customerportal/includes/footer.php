@@ -47,5 +47,11 @@
         });
     }
 </script>
+<?php
+if (!empty($_SESSION['show_cp_new_year_2027_modal']) && basename($_SERVER['SCRIPT_NAME']) === 'index.php') {
+    $ny_is_customer_portal = true;
+    include __DIR__ . '/../../includes/new_year_2027_modal.php';
+}
+?>
 </body>
 </html>

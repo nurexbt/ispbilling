@@ -28,6 +28,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             } else {
                 $_SESSION['customer_id'] = $customer['id'];
                 $_SESSION['customer_name'] = $customer['name'];
+                $_SESSION['show_cp_new_year_2027_modal'] = true;
                 header("Location: index.php");
                 exit;
             }

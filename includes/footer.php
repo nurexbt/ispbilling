@@ -202,6 +202,12 @@ $(document).ready(function() {
     });
 });
 </script>
+<?php
+if (!empty($_SESSION['show_new_year_2027_modal']) && isset($active_menu) && $active_menu === 'dashboard') {
+    $ny_is_customer_portal = false;
+    include __DIR__ . '/new_year_2027_modal.php';
+}
+?>
 <?php include __DIR__ . '/voip_floating_widget.php'; ?>
 </body>
 </html>
